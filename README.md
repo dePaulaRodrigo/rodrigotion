@@ -9,6 +9,12 @@ the Claude project.
 
 ## Status
 
+**v0.3.1** (start of phase 4)
+
+- Notion import links databases to each other: a relation column in one
+  exported database becomes a real relation to the other's rows
+- Notion page emoji icons come across (HTML exports)
+
 **Phase 3 — Databases** (v0.3.0)
 
 - Full-page databases (database button next to "Pages" in the sidebar, a page's

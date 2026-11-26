@@ -101,7 +101,7 @@ function convertElements(elements: Element[]): AnyBlock[] {
   return out
 }
 
-function fromHtml(html: string): { title: string | null; blocks: AnyBlock[] } {
+function fromHtml(html: string): { title: string | null; blocks: AnyBlock[]; icon?: string | null } {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   // Notion highlights: <mark class="highlight-gray_background"> → our colour styles.
   for (const mark of doc.querySelectorAll('mark[class*="highlight-"]')) {
@@ -119,8 +119,11 @@ function fromHtml(html: string): { title: string | null; blocks: AnyBlock[] } {
   }
   const title = doc.querySelector('h1.page-title')?.textContent?.trim() || doc.querySelector('title')?.textContent?.trim() || null
   const body = doc.querySelector('.page-body') ?? doc.body
+  // Notion's page icon, when it's an emoji (image icons aren't in the export).
+  const iconText = doc.querySelector('.page-header-icon .icon')?.textContent?.trim() || null
+  const icon = iconText && /\p{Extended_Pictographic}/u.test(iconText) ? iconText : null
   doc.querySelector('header')?.remove() // Notion's page header (title, properties) is not body content
-  return { title, blocks: convertElements([...body.children]) }
+  return { title, icon, blocks: convertElements([...body.children]) }
 }
 
 function fromMarkdown(md: string): { title: string | null; blocks: AnyBlock[] } {
@@ -272,10 +275,15 @@ export function tidyBlocks(blocks: AnyBlock[]): AnyBlock[] {
 }
 
 /** Converts a document to blocks (and the title written inside it, if any). */
-async function toBlocks(doc: ImportedDoc): Promise<{ title: string | null; blocks: AnyBlock[] }> {
+async function toBlocks(doc: ImportedDoc): Promise<{ title: string | null; blocks: AnyBlock[]; icon: string | null }> {
   let title: string | null = null
+  let icon: string | null = null
   let blocks: AnyBlock[] = []
-  if (doc.kind === 'html') ({ title, blocks } = fromHtml(doc.text ?? ''))
+  if (doc.kind === 'html') {
+    const r = fromHtml(doc.text ?? '')
+    ;({ title, blocks } = r)
+    icon = r.icon ?? null
+  }
   else if (doc.kind === 'markdown') ({ title, blocks } = fromMarkdown(doc.text ?? ''))
   else if (doc.kind === 'csv') blocks = fromCsv(doc.text ?? '')
   else if (doc.kind === 'pdf' && doc.data) blocks = await fromPdf(doc.data)
@@ -285,7 +293,7 @@ async function toBlocks(doc: ImportedDoc): Promise<{ title: string | null; block
     const heading = blocks.find((b) => b.type === 'heading')
     title = heading ? plainText(heading.content).trim() || null : null
   }
-  return { title, blocks }
+  return { title, blocks, icon }
 }
 
 async function saveBlocks(pageId: string, blocks: AnyBlock[]): Promise<void> {
@@ -303,7 +311,42 @@ async function saveBlocks(pageId: string, blocks: AnyBlock[]): Promise<void> {
  * A CSV becomes a full-page database. When it came from Notion with its page
  * folder ("Lessons.csv" + "Lessons/Food.md"), each row also gets its page body.
  */
-async function importDatabase(csv: ImportedDoc, rowDocs: ImportedDoc[], parentId: string | null): Promise<string> {
+/** Relation columns are linked after every database is in (they can point at each other). */
+interface PendingRelation {
+  databaseId: string
+  name: string
+  /** row page id → linked file paths (relative to the zip root, without extension) */
+  links: Map<string, string[]>
+}
+
+/** "Caio (Students%20ab12/Caio%20cd34.md), Ana (…)" → the linked file keys. */
+function relationKeys(cell: string, csvKey: string): string[] | null {
+  const found = [...cell.matchAll(/\(([^()]+?\.(?:md|html))\)/gi)].map((m) => m[1])
+  if (found.length === 0) return null
+  const dir = csvKey.includes('/') ? csvKey.slice(0, csvKey.lastIndexOf('/') + 1) : ''
+  return found.map((p) => {
+    let path = p
+    try {
+      path = decodeURIComponent(p)
+    } catch {
+      /* keep */
+    }
+    const parts: string[] = []
+    for (const seg of (dir + path).split('/')) {
+      if (seg === '..') parts.pop()
+      else if (seg && seg !== '.') parts.push(seg)
+    }
+    return parts.join('/').replace(/\.(md|html)$/i, '')
+  })
+}
+
+async function importDatabase(
+  csv: ImportedDoc,
+  rowDocs: ImportedDoc[],
+  parentId: string | null,
+  rowIds: Map<string, string>,
+  pending: PendingRelation[]
+): Promise<string> {
   const table = parseCsv(csv.text ?? '')
   const header = table[0] ?? ['Name']
   const body = table.slice(1)
@@ -312,7 +355,22 @@ async function importDatabase(csv: ImportedDoc, rowDocs: ImportedDoc[], parentId
   const titleCol = 0
   const propIds: (string | null)[] = []
   const types: Guess[] = []
+  // A column whose values all link to exported pages is a relation (linked at the end).
+  const relationCols = new Set<number>()
+  for (let c = 1; c < header.length; c++) {
+    const filled = body.map((r) => (r[c] ?? '').trim()).filter(Boolean)
+    if (filled.length > 0 && filled.every((v) => relationKeys(v, csv.key) !== null)) relationCols.add(c)
+  }
+  const relationLinks = new Map<number, Map<string, string[]>>()
   for (let c = 0; c < header.length; c++) {
+    if (relationCols.has(c)) {
+      propIds.push(null)
+      types.push('text')
+      const links = new Map<string, string[]>()
+      relationLinks.set(c, links)
+      pending.push({ databaseId: database.id, name: header[c].trim() || 'Related', links })
+      continue
+    }
     if (c === titleCol) {
       propIds.push('title')
       types.push('text')
@@ -335,6 +393,10 @@ async function importDatabase(csv: ImportedDoc, rowDocs: ImportedDoc[], parentId
   for (const r of body) {
     const title = (r[titleCol] ?? '').trim()
     const page = await api.createRow(database.id, { title, templateId: null })
+    for (const [c, links] of relationLinks) {
+      const keys = relationKeys(r[c] ?? '', csv.key)
+      if (keys) links.set(page.id, keys)
+    }
     for (let c = 0; c < header.length; c++) {
       const id = propIds[c]
       const raw = (r[c] ?? '').trim()
@@ -366,6 +428,7 @@ async function importDatabase(csv: ImportedDoc, rowDocs: ImportedDoc[], parentId
     }
     // The row's page body, from Notion's page file, without the property lines at its top.
     const doc = byTitle.get(title.toLowerCase())
+    if (doc) rowIds.set(doc.key, page.id)
     if (doc) {
       if (doc.kind === 'markdown' && doc.text) {
         const names = header.map((h) => h.trim().toLowerCase())
@@ -375,7 +438,8 @@ async function importDatabase(csv: ImportedDoc, rowDocs: ImportedDoc[], parentId
         while (i < lines.length && (lines[i].trim() === '' || names.includes(lines[i].split(':')[0].trim().toLowerCase()))) i++
         doc.text = lines.slice(i).join('\n')
       }
-      const { blocks } = await toBlocks(doc)
+      const { blocks, icon } = await toBlocks(doc)
+      if (icon) await api.updatePage(page.id, { icon })
       // Notion's HTML pages repeat the properties in a table at the top.
       const clean = doc.kind === 'html' ? blocks.filter((b, k) => !(k === 0 && b.type === 'table')) : blocks
       await saveBlocks(page.id, clean)
@@ -399,22 +463,55 @@ export async function importDocs(input: ImportedDoc[], parentId: string | null):
   // Documents inside a CSV's folder are that database's rows.
   const csvKeys = new Set(docs.filter((d) => d.kind === 'csv').map((d) => d.key))
   const isRow = (d: ImportedDoc): boolean => !!d.parentKey && csvKeys.has(d.parentKey) && d.kind !== 'csv'
+  const rowIds = new Map<string, string>()
+  const pending: PendingRelation[] = []
   for (const doc of docs) {
     if (isRow(doc)) continue
     const parent = (doc.parentKey && pageIds.get(doc.parentKey)) || parentId
     if (doc.kind === 'csv') {
-      const pageId = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent)
+      const pageId = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent, rowIds, pending)
       pageIds.set(doc.key, pageId)
       first ??= pageId
       count++
       continue
     }
-    const { title, blocks } = await toBlocks(doc)
+    const { title, blocks, icon } = await toBlocks(doc)
     const page = await api.createPage(parent, title || doc.title)
+    if (icon) await api.updatePage(page.id, { icon })
     pageIds.set(doc.key, page.id)
     first ??= page.id
     count++
     await saveBlocks(page.id, blocks)
   }
+  await linkRelations(pending, rowIds, pageIds)
   return { first, count }
+}
+
+/** Turns relation columns into real links between the imported databases' rows. */
+async function linkRelations(pending: PendingRelation[], rowIds: Map<string, string>, pageIds: Map<string, string>): Promise<void> {
+  for (const rel of pending) {
+    const resolved = new Map<string, string[]>()
+    let target: string | null = null
+    for (const [rowId, keys] of rel.links) {
+      const ids = keys.map((k) => rowIds.get(k) ?? pageIds.get(k)).filter((x): x is string => !!x)
+      if (ids.length === 0) continue
+      if (!target) target = (await api.getPage(ids[0]))?.databaseId ?? null
+      resolved.set(rowId, ids)
+    }
+    if (!target) {
+      // Links to pages that weren't part of the import: keep the names as text.
+      const prop = await api.addProperty(rel.databaseId, 'text', rel.name, {})
+      for (const [rowId, keys] of rel.links) {
+        await api.setRowProp(rowId, prop.id, keys.map((k) => k.split('/').pop()!.replace(/\s+[0-9a-f]{32}$/i, '')).join(', '))
+      }
+      continue
+    }
+    // One-way here: the other database's own column (if exported) becomes its own relation.
+    const prop = await api.addProperty(rel.databaseId, 'relation', rel.name, { relationDatabaseId: target, twoWay: false })
+    for (const [rowId, ids] of resolved) {
+      const rows = []
+      for (const id of ids) if ((await api.getPage(id))?.databaseId === target) rows.push(id)
+      if (rows.length) await api.setRowProp(rowId, prop.id, rows)
+    }
+  }
 }

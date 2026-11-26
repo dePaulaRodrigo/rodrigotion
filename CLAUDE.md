@@ -51,5 +51,7 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    block 'database' {databaseId}; full-page = page kind 'database'.
    CSV import → database (renderer/csv.ts guesses types).
    Tests: tests/databases.test.ts, scripts/smoke-db.mjs.
-4. Notion import
+4. Notion import — started (v0.3.1): relation columns linked across imported
+   databases (renderer/importer.ts linkRelations), emoji icons from HTML.
+   Still to do: check against Rodrigo's real export; image icons/covers.
 5. Claude connector (MCP) and stats dashboard

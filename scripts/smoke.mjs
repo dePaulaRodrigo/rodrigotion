@@ -15,7 +15,7 @@ const importDir = join(dataDir, 'import')
 mkdirSync(importDir, { recursive: true })
 const { writeFileSync: write } = await import('node:fs')
 write(join(importDir, 'Food lesson 0123456789abcdef0123456789abcdef.html'), `<html><head><title>Food lesson</title></head><body><article class="page">
-<header><h1 class="page-title">Food lesson</h1><table class="properties"><tr><th>Level</th><td>A2</td></tr></table></header>
+<header><div class="page-header-icon"><span class="icon">🍕</span></div><h1 class="page-title">Food lesson</h1><table class="properties"><tr><th>Level</th><td>A2</td></tr></table></header>
 <div class="page-body">
 <p class="block-color-gray_background">Gray paragraph with <mark class="highlight-red">red words</mark>.</p>
 <figure class="block-color-gray_background callout" style="white-space:pre-wrap;display:flex"><div style="font-size:1.5em"><span class="icon">🍕</span></div><div style="width:100%">Callout text</div></figure>
@@ -31,7 +31,9 @@ write(join(importDir, '6180dfa2-9fc1-403a-8600-56aa11bb22cc.md'), '## Listening 
     join(importDir, 'Notion export.zip'),
     zipSync({
       [`Lessons${id}.csv`]: strToU8('Name,Level\nFood,A2\n'),
-      [`Lessons${id}_all.csv`]: strToU8('Name,Level,Done,Subjects,Date\nFood,A2,Yes,"Grammar, Vocabulary","November 25, 2026"\nTravel,B1,No,Grammar,\nAirport,A2,No,,\n'),
+      [`Lessons${id}_all.csv`]: strToU8(`Name,Level,Done,Subjects,Date,Students\nFood,A2,Yes,"Grammar, Vocabulary","November 25, 2026",Caio (Students%20${id.trim()}/Caio%20${id.trim()}.md)\nTravel,B1,No,Grammar,,\nAirport,A2,No,,,\n`),
+      [`Students${id}.csv`]: strToU8('Name\nCaio\n'),
+      [`Students${id}/Caio${id}.md`]: strToU8('# Caio\n\nA1 student.\n'),
       [`Lessons${id}/Food${id}.md`]: strToU8('# Food\n\nLevel: A2\nDone: Yes\n\nWhat did you eat today?\n')
     })
   )
@@ -245,12 +247,14 @@ if (!imageOk) process.exit(1)
 
 // Import: Notion-style HTML and Markdown, and a CSV.
 await win.locator('.sidebar-action', { hasText: 'Import' }).click()
-await win.getByText('Imported 6 pages').waitFor()
+await win.getByText('Imported 7 pages').waitFor()
 // A Notion database export becomes a database, with guessed column types and row pages.
 await win.locator('.tree-title', { hasText: /^Lessons$/ }).click()
 await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.tag', { hasText: 'Vocabulary' }).waitFor()
 await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.cell-date', { hasText: '2026' }).waitFor()
 if ((await win.locator('.db-table tbody tr').count()) !== 3) throw new Error('expected 3 rows from Lessons_all.csv')
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.relation-chip', { hasText: 'Caio' }).waitFor()
+if ((await win.locator('.tree-row', { hasText: 'Food lesson' }).innerText()).indexOf('🍕') === -1 && !(await win.locator('.tree-row', { hasText: 'Food lesson' }).locator('.emoji-icon', { hasText: '🍕' }).count())) throw new Error('page icon not imported')
 await shot('9-import-database.png')
 await win.locator('.db-table tbody tr', { hasText: 'Food' }).hover()
 await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.db-open').click()
