@@ -10,6 +10,7 @@ import type {
   Page,
   PageSummary,
   PageUpdate,
+  SearchResult,
   Settings,
   TrashItem
 } from './types'
@@ -20,6 +21,10 @@ export interface RodrigotionApi {
   getPage(id: string): Promise<Page | null>
   createPage(parentId: string | null, title?: string): Promise<Page>
   updatePage(id: string, update: PageUpdate): Promise<Page>
+  savePageContent(id: string, json: string): Promise<void>
+  search(query: string): Promise<SearchResult[]>
+  /** Stores a file (image, audio, attachment) and returns the address to show it with. */
+  uploadFile(name: string, data: Uint8Array, pageId: string | null): Promise<{ url: string; kind: string }>
   /** Move a page under `parentId` (null = top level), placed before `beforeId` (null = at the end). */
   movePage(id: string, parentId: string | null, beforeId: string | null): Promise<void>
   setFavorite(id: string, favorite: boolean): Promise<void>
@@ -41,6 +46,9 @@ export const API_METHODS = [
   'getPage',
   'createPage',
   'updatePage',
+  'savePageContent',
+  'search',
+  'uploadFile',
   'movePage',
   'setFavorite',
   'trashPage',

@@ -1,9 +1,9 @@
-// Ctrl+P: jump to any page by typing part of its title. Ignores accents and case.
-// Full-text search inside pages comes with the editor in phase 2.
+// Ctrl+P: find a page by its title or by text inside it. Accents and case are ignored.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PageSummary } from '@shared/types'
-import { ancestry, displayTitle, fold } from '../tree'
+import { useEffect, useRef, useState } from 'react'
+import type { PageSummary, SearchResult } from '@shared/types'
+import { api } from '../api'
+import { ancestry, displayTitle } from '../tree'
 
 interface Props {
   pages: PageSummary[]
@@ -13,21 +13,33 @@ interface Props {
 
 export function QuickFind({ pages, onOpen, onClose }: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
+  const [results, setResults] = useState<SearchResult[]>([])
   const [index, setIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const results = useMemo(() => {
-    const q = fold(query.trim())
-    const matches = q ? pages.filter((p) => fold(p.title).includes(q)) : pages
-    // Titles that start with the query come first.
-    return matches
-      .map((p) => ({ p, starts: q ? fold(p.title).startsWith(q) : false }))
-      .sort((a, b) => Number(b.starts) - Number(a.starts) || a.p.title.localeCompare(b.p.title))
-      .slice(0, 50)
-      .map((r) => r.p)
-  }, [pages, query])
+  // Empty box: list pages alphabetically. Otherwise ask the core, after a short pause.
+  useEffect(() => {
+    const q = query.trim()
+    if (!q) {
+      setResults(
+        [...pages]
+          .sort((a, b) => a.title.localeCompare(b.title))
+          .slice(0, 50)
+          .map((p) => ({ id: p.id, parentId: p.parentId, title: p.title, icon: p.icon, snippet: null, inTitle: true }))
+      )
+      return
+    }
+    let cancelled = false
+    const t = setTimeout(() => {
+      api.search(q).then((r) => !cancelled && setResults(r), () => undefined)
+    }, 120)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+  }, [query, pages])
 
-  useEffect(() => setIndex(0), [query])
+  useEffect(() => setIndex(0), [results])
   useEffect(() => {
     listRef.current?.children[index]?.scrollIntoView({ block: 'nearest' })
   }, [index])
@@ -44,7 +56,7 @@ export function QuickFind({ pages, onOpen, onClose }: Props): React.JSX.Element 
         <input
           className="panel-search"
           autoFocus
-          placeholder="Search page titles"
+          placeholder="Search titles and text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -60,20 +72,25 @@ export function QuickFind({ pages, onOpen, onClose }: Props): React.JSX.Element 
         />
         <div className="panel-list" ref={listRef}>
           {results.length === 0 && <div className="panel-empty">No pages found</div>}
-          {results.map((p, i) => {
-            const path = ancestry(pages, p.parentId)
+          {results.map((r, i) => {
+            const path = ancestry(pages, r.parentId)
               .map((a) => displayTitle(a.title))
               .join(' / ')
             return (
               <button
-                key={p.id}
+                key={r.id}
                 className={`find-row${i === index ? ' selected' : ''}`}
                 onMouseEnter={() => setIndex(i)}
-                onClick={() => choose(p.id)}
+                onClick={() => choose(r.id)}
               >
-                <span className="find-icon">{p.icon ?? '📄'}</span>
-                <span className="find-title">{displayTitle(p.title)}</span>
-                {path && <span className="find-path">{path}</span>}
+                <span className="find-icon">{r.icon ?? '📄'}</span>
+                <span className="find-main">
+                  <span className="find-line">
+                    <span className="find-title">{displayTitle(r.title)}</span>
+                    {path && <span className="find-path">{path}</span>}
+                  </span>
+                  {r.snippet && <span className="find-snippet">{r.snippet}</span>}
+                </span>
               </button>
             )
           })}

@@ -747,3 +747,174 @@ textarea {
   justify-content: center;
   padding: 4px 8px;
 }
+
+/* ---- editor (BlockNote) ---------------------------------------------- */
+
+.editor-wrap {
+  margin: 8px -54px 0; /* room on the left for the drag handle, as in Notion */
+}
+.editor-wrap .bn-container {
+  --bn-font-family: var(--font);
+  --bn-border-radius-small: 4px;
+  --bn-border-radius-medium: 6px;
+  --bn-border-radius-large: 8px;
+}
+.editor-wrap .bn-container[data-color-scheme] {
+  --bn-colors-editor-background: transparent;
+  --bn-colors-editor-text: var(--text);
+  --bn-colors-menu-background: var(--surface);
+  --bn-colors-menu-text: var(--text);
+  --bn-colors-tooltip-background: var(--surface);
+  --bn-colors-tooltip-text: var(--text);
+  --bn-colors-hovered-background: var(--hover);
+  --bn-colors-selected-background: var(--active);
+  --bn-colors-side-menu: var(--text-faint);
+  --bn-colors-border: var(--border);
+}
+.editor-wrap .bn-editor {
+  padding-inline: 54px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.context-toolbar {
+  position: fixed;
+  z-index: 45;
+}
+.context-toolbar .bn-toolbar {
+  box-shadow: var(--shadow);
+  border-radius: 8px;
+}
+.subpages {
+  margin-top: 24px;
+  font-size: 15px;
+}
+.subpages-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-faint);
+  margin: 0 0 4px 4px;
+}
+.editor-wrap .bn-default-styles {
+  font-family: var(--font);
+}
+/* Heading sizes as in Notion (BlockNote's defaults are larger). */
+.editor-wrap [data-content-type='heading'] {
+  --level: 1.875em;
+  padding-top: 14px;
+}
+.editor-wrap [data-content-type='heading'][data-level='2'] {
+  --level: 1.5em;
+}
+.editor-wrap [data-content-type='heading'][data-level='3'] {
+  --level: 1.25em;
+}
+.editor-wrap [data-prev-level='1'] {
+  --prev-level: 1.875em;
+}
+.editor-wrap [data-prev-level='2'] {
+  --prev-level: 1.5em;
+}
+.editor-wrap [data-prev-level='3'] {
+  --prev-level: 1.25em;
+}
+.editor-wrap .bn-editor [data-content-type='table'] th,
+.editor-wrap .bn-editor [data-content-type='table'] td {
+  border-color: var(--border);
+}
+.editor-wrap [data-content-type='quote'] blockquote {
+  color: inherit;
+  border-left: 3px solid currentColor;
+}
+
+/* Notion's dark-mode versions of the text and background colours. */
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='gray'],
+:root[data-theme='dark'] [data-text-color='gray'] {
+  color: #9b9b9b;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='brown'],
+:root[data-theme='dark'] [data-text-color='brown'] {
+  color: #ba856f;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='orange'],
+:root[data-theme='dark'] [data-text-color='orange'] {
+  color: #c77d48;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='yellow'],
+:root[data-theme='dark'] [data-text-color='yellow'] {
+  color: #ca984d;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='green'],
+:root[data-theme='dark'] [data-text-color='green'] {
+  color: #529e72;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='blue'],
+:root[data-theme='dark'] [data-text-color='blue'] {
+  color: #5e87c9;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='purple'],
+:root[data-theme='dark'] [data-text-color='purple'] {
+  color: #9d68d3;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='pink'],
+:root[data-theme='dark'] [data-text-color='pink'] {
+  color: #d15796;
+}
+:root[data-theme='dark'] [data-style-type='textColor'][data-value='red'],
+:root[data-theme='dark'] [data-text-color='red'] {
+  color: #df5452;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='gray'],
+:root[data-theme='dark'] [data-background-color='gray'] {
+  background-color: #2f2f2f;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='brown'],
+:root[data-theme='dark'] [data-background-color='brown'] {
+  background-color: #4a3228;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='orange'],
+:root[data-theme='dark'] [data-background-color='orange'] {
+  background-color: #5c3b23;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='yellow'],
+:root[data-theme='dark'] [data-background-color='yellow'] {
+  background-color: #564328;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='green'],
+:root[data-theme='dark'] [data-background-color='green'] {
+  background-color: #243d30;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='blue'],
+:root[data-theme='dark'] [data-background-color='blue'] {
+  background-color: #143a4e;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='purple'],
+:root[data-theme='dark'] [data-background-color='purple'] {
+  background-color: #3c2d49;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='pink'],
+:root[data-theme='dark'] [data-background-color='pink'] {
+  background-color: #4e2c3c;
+}
+:root[data-theme='dark'] [data-style-type='backgroundColor'][data-value='red'],
+:root[data-theme='dark'] [data-background-color='red'] {
+  background-color: #522e2a;
+}
+.find-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.find-line {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+.find-snippet {
+  font-size: 12px;
+  color: var(--text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

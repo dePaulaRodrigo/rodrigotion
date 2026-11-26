@@ -1,11 +1,13 @@
 // The main process: opens the workspace, creates the window and answers the
 // window's requests. All real work happens in the core (src/core).
 
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
+import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
 import { Workspace } from '@core/workspace'
+import { FILE_SCHEME } from '@core/files'
 
 const DEV = !app.isPackaged
 const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
@@ -36,6 +38,12 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   getPage: (id) => ws().getPage(id),
   createPage: (parentId, title) => ws().createPage(parentId, title ?? ''),
   updatePage: (id, update) => ws().updatePage(id, update),
+  savePageContent: (id, json) => ws().savePageContent(id, json),
+  search: (query) => ws().search(query),
+  uploadFile: (name, data, pageId) => {
+    const file = ws().storeFile(String(name), new Uint8Array(data), pageId ?? null)
+    return { url: file.url, kind: file.kind }
+  },
   movePage: (id, parentId, beforeId) => ws().movePage(id, parentId, beforeId),
   setFavorite: (id, favorite) => ws().setFavorite(id, favorite),
   trashPage: (id) => ws().trashPage(id),
@@ -117,6 +125,23 @@ async function runMaintenance(): Promise<void> {
   }
 }
 
+// rodrigotion-file://file/<name> serves images and audio from the data folder.
+// "stream" lets audio players seek; nothing outside files/ can be reached.
+protocol.registerSchemesAsPrivileged([
+  { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+])
+
+function registerFileProtocol(): void {
+  protocol.handle(FILE_SCHEME, (request) => {
+    const url = new URL(request.url)
+    const name = decodeURIComponent(url.pathname.replace(/^\//, ''))
+    const path = url.hostname === 'file' && workspace ? workspace.files.resolve(name) : null
+    if (!path) return new Response('Not found', { status: 404 })
+    // net.fetch on a file:// URL handles Range requests, which audio seeking needs.
+    return net.fetch(pathToFileURL(path).toString(), { headers: request.headers })
+  })
+}
+
 // Only one copy of the app may run, so two windows never write to the same file.
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -143,6 +168,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = ws().settings.appearance.theme
     ws().logEvent('app_open', null, { version: app.getVersion() })
     registerIpc()
+    registerFileProtocol()
     createWindow()
     void runMaintenance()
     setInterval(() => void runMaintenance(), MAINTENANCE_EVERY)

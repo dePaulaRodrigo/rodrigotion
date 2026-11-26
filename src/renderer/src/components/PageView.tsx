@@ -6,6 +6,7 @@ import type { Page, PageSummary } from '@shared/types'
 import { displayTitle } from '../tree'
 import { IconPicker } from './IconPicker'
 import { Menu, type MenuItem } from './Menu'
+import { Editor, type EditorHandle } from './Editor'
 
 interface Props {
   page: Page
@@ -20,6 +21,9 @@ interface Props {
   onFavorite: (id: string, favorite: boolean) => void
   onTrash: (id: string) => void
   favorite: boolean
+  theme: 'light' | 'dark'
+  toolbarOn: 'rightclick' | 'shortcut' | 'selection'
+  onError: (message: string) => void
 }
 
 export function PageView(props: Props): React.JSX.Element {
@@ -28,6 +32,7 @@ export function PageView(props: Props): React.JSX.Element {
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'divider')[] } | null>(null)
   const titleRef = useRef<HTMLTextAreaElement>(null)
+  const editorRef = useRef<EditorHandle>(null)
 
   // A different page was opened: show its title. A new, empty page gets the cursor.
   useEffect(() => {
@@ -132,15 +137,26 @@ export function PageView(props: Props): React.JSX.Element {
                 props.onTitle(page.id, value)
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                // Enter or arrow down moves into the page body, as in Notion.
+                if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === title.length)) {
                   e.preventDefault()
-                  e.currentTarget.blur()
+                  editorRef.current?.focusStart()
                 }
               }}
             />
           </div>
 
-          <div className="page-body">
+          <Editor
+            ref={editorRef}
+            pageId={page.id}
+            initialContent={page.content}
+            theme={props.theme}
+            toolbarOn={props.toolbarOn}
+            onError={props.onError}
+          />
+
+          <div className="subpages">
+            {props.subPages.length > 0 && <div className="subpages-label">Pages inside</div>}
             {props.subPages.map((p) => (
               <button key={p.id} className="subpage-link" onClick={() => props.onOpen(p.id)}>
                 <span className="subpage-icon">{p.icon ?? '📄'}</span>
@@ -152,7 +168,6 @@ export function PageView(props: Props): React.JSX.Element {
             <button className="ghost-button add-subpage" onClick={() => props.onCreate(page.id)}>
               + Add a page inside
             </button>
-            <p className="phase-note">The block editor arrives in phase 2. For now, pages hold a title, an icon and sub-pages.</p>
           </div>
         </div>
       </div>

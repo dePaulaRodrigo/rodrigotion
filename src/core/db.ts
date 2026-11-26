@@ -49,6 +49,11 @@ const MIGRATIONS: string[] = [
     total_ms INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, type, page_id)
   );
+  `,
+  // 2: plain text of each page, for search and statistics
+  `
+  ALTER TABLE pages ADD COLUMN page_text TEXT NOT NULL DEFAULT '';
+  ALTER TABLE pages ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
   `
 ]
 

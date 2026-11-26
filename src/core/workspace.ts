@@ -13,6 +13,7 @@ import type {
   Page,
   PageSummary,
   PageUpdate,
+  SearchResult,
   Settings,
   TrashItem
 } from '@shared/types'
@@ -21,6 +22,7 @@ import { PageStore } from './pages'
 import { EventLog } from './events'
 import { Backups } from './backups'
 import { loadSettings, saveSettings } from './settings'
+import { FileStore, type StoredFile } from './files'
 
 export interface WorkspaceOptions {
   /** Replaceable clock, for tests. */
@@ -32,16 +34,20 @@ export class Workspace {
   readonly pages: PageStore
   readonly events: EventLog
   readonly backups: Backups
+  readonly files: FileStore
   settings: Settings
+  /** Last time a 'page_edit' event was logged per page, so typing doesn't flood the log. */
+  private lastEditLog = new Map<string, number>()
 
   private constructor(
     readonly dataDir: string,
-    now: () => number
+    private now: () => number
   ) {
     mkdirSync(join(dataDir, 'files'), { recursive: true })
     this.settings = loadSettings(join(dataDir, 'settings.json'))
     this.db = openDatabase(join(dataDir, 'workspace.db'))
     this.pages = new PageStore(this.db, now)
+    this.files = new FileStore(join(dataDir, 'files'))
     this.events = new EventLog(this.db, now)
     this.events.enabled = this.settings.stats.recording
     this.backups = new Backups(
@@ -97,6 +103,35 @@ export class Workspace {
       this.events.log('page_icon', id, null, actor)
     }
     return page
+  }
+
+  /** Saves the page body (editor blocks as JSON). */
+  savePageContent(id: string, json: string, actor: Actor = 'user'): void {
+    try {
+      JSON.parse(json)
+    } catch {
+      throw new Error('Page content must be valid JSON.')
+    }
+    this.pages.setContent(id, json)
+    const t = this.now()
+    const last = this.lastEditLog.get(id) ?? 0
+    if (t - last > 60_000) {
+      this.events.log('page_edit', id, null, actor)
+      this.lastEditLog.set(id, t)
+    }
+  }
+
+  /** Copies a file into the app's own storage and returns its address. */
+  storeFile(name: string, data: Uint8Array, pageId: string | null = null, actor: Actor = 'user'): StoredFile {
+    const file = this.files.store(name, data)
+    this.events.log('file_upload', pageId, { kind: file.kind, bytes: file.bytes }, actor)
+    return file
+  }
+
+  search(query: string): SearchResult[] {
+    const results = this.pages.search(query)
+    this.events.log('search', null, { length: query.length, results: results.length })
+    return results
   }
 
   movePage(id: string, parentId: string | null, beforeId: string | null, actor: Actor = 'user'): void {

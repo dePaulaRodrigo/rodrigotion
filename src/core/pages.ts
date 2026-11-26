@@ -2,8 +2,9 @@
 
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import type { ClaudeAccess, Page, PageSummary, PageUpdate, TrashItem } from '@shared/types'
+import type { ClaudeAccess, Page, PageSummary, PageUpdate, SearchResult, TrashItem } from '@shared/types'
 import { transaction } from './db'
+import { extractText, fold } from './content'
 
 const DAY = 24 * 60 * 60 * 1000
 const MAX_TITLE = 2000
@@ -125,6 +126,49 @@ export class PageStore {
         .run(...values, this.now(), id)
     }
     return this.require(id)
+  }
+
+  /** Saves the editor's blocks (JSON) and refreshes the page's searchable text. */
+  setContent(id: string, json: string): Page {
+    this.requireLive(id)
+    const text = extractText(json)
+    this.db
+      .prepare('UPDATE pages SET content = ?, page_text = ?, search_text = ?, updated_at = ? WHERE id = ?')
+      .run(json, text, fold(text), this.now(), id)
+    return this.require(id)
+  }
+
+  /** Finds live pages whose title or text contains `query` (accents and case ignored). */
+  search(query: string, limit = 30): SearchResult[] {
+    const q = fold(query.trim())
+    if (!q) return []
+    const like = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`
+    const rows = this.db
+      .prepare(
+        `SELECT id, parent_id, title, icon, page_text, search_text FROM pages
+         WHERE trashed_at IS NULL AND search_text LIKE ? ESCAPE '\\'`
+      )
+      .all(like) as { id: string; parent_id: string | null; title: string; icon: string | null; page_text: string; search_text: string }[]
+    const byText = new Map(rows.map((r) => [r.id, r]))
+    const results: SearchResult[] = []
+    // Title matches first (titles are folded here; there are few enough pages).
+    for (const p of this.listTree()) {
+      if (fold(p.title).includes(q)) {
+        results.push({ id: p.id, parentId: p.parentId, title: p.title, icon: p.icon, snippet: null, inTitle: true })
+        byText.delete(p.id)
+      }
+    }
+    for (const r of byText.values()) {
+      results.push({
+        id: r.id,
+        parentId: r.parent_id,
+        title: r.title,
+        icon: r.icon,
+        snippet: snippet(r.page_text, r.search_text, q),
+        inTitle: false
+      })
+    }
+    return results.slice(0, limit)
   }
 
   setFavorite(id: string, favorite: boolean): void {
@@ -301,6 +345,15 @@ export class PageStore {
       .get() as { live: number | null; trashed: number | null }
     return { live: r.live ?? 0, trashed: r.trashed ?? 0 }
   }
+}
+
+/** About 120 characters around the first match. Folding keeps character positions for most text. */
+function snippet(text: string, folded: string, q: string): string {
+  const at = folded.indexOf(q)
+  if (at === -1 || folded.length !== text.length) return text.slice(0, 120)
+  const start = Math.max(0, at - 50)
+  const end = Math.min(text.length, at + q.length + 70)
+  return (start > 0 ? '…' : '') + text.slice(start, end).replace(/\n/g, ' ') + (end < text.length ? '…' : '')
 }
 
 function cleanTitle(title: string): string {

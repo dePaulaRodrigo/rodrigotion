@@ -231,3 +231,76 @@ describe('appearance', () => {
     expect(() => ws.setAppearance({ font: 'comic-sans' })).toThrow()
   })
 })
+
+describe('page content', () => {
+  const doc = JSON.stringify([
+    { type: 'heading', props: { level: 1 }, content: [{ type: 'text', text: 'Lição de comida', styles: {} }], children: [] },
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Talk about ', styles: {} },
+        { type: 'link', href: 'https://x', content: [{ type: 'text', text: 'breakfast', styles: {} }] }
+      ],
+      children: [{ type: 'bulletListItem', content: [{ type: 'text', text: 'Eggs and coffee', styles: {} }], children: [] }]
+    },
+    {
+      type: 'table',
+      content: { type: 'tableContent', rows: [{ cells: [[{ type: 'text', text: 'pão', styles: {} }], { type: 'tableCell', content: [{ type: 'text', text: 'bread', styles: {} }] }] }] },
+      children: []
+    }
+  ])
+
+  it('saves blocks and extracts their text', () => {
+    const p = ws.createPage(null, 'Food')
+    ws.savePageContent(p.id, doc)
+    expect(ws.getPage(p.id)?.content).toBe(doc)
+    const row = ws.db.prepare('SELECT page_text FROM pages WHERE id = ?').get(p.id) as { page_text: string }
+    expect(row.page_text).toBe('Lição de comida\nTalk about breakfast\nEggs and coffee\npão | bread')
+  })
+
+  it('finds pages by title or text, ignoring accents', () => {
+    const p = ws.createPage(null, 'Food')
+    ws.savePageContent(p.id, doc)
+    ws.createPage(null, 'Licao extra')
+    const results = ws.search('licao')
+    expect(results.map((r) => r.title)).toEqual(['Licao extra', 'Food'])
+    expect(results[1].snippet).toContain('Lição de comida')
+    expect(ws.search('COFFEE')[0].id).toBe(p.id)
+    expect(ws.search('100%')).toEqual([])
+  })
+
+  it('refuses content that is not JSON', () => {
+    const p = ws.createPage(null, 'x')
+    expect(() => ws.savePageContent(p.id, '{oops')).toThrow()
+  })
+
+  it('logs one edit event per minute of typing', () => {
+    const p = ws.createPage(null, 'x')
+    for (let i = 0; i < 10; i++) {
+      ws.savePageContent(p.id, '[]')
+      clock += 5000
+    }
+    clock += 60_000
+    ws.savePageContent(p.id, '[]')
+    expect(ws.events.recent().filter((e) => e.type === 'page_edit')).toHaveLength(2)
+  })
+})
+
+describe('files', () => {
+  it('stores a file once and serves only stored names', () => {
+    const data = new TextEncoder().encode('fake mp3 bytes')
+    const a = ws.storeFile('Listening 1.MP3', data)
+    const b = ws.storeFile('copy.mp3', data)
+    expect(a.url).toBe(b.url)
+    expect(a.kind).toBe('audio')
+    const name = a.url.split('/').pop()!
+    expect(ws.files.resolve(name)).not.toBeNull()
+    expect(ws.files.resolve('../workspace.db')).toBeNull()
+    expect(ws.files.resolve('a'.repeat(64) + '.mp3')).toBeNull()
+  })
+
+  it('refuses video files and empty files', () => {
+    expect(() => ws.storeFile('class.mp4', new Uint8Array([1, 2, 3]))).toThrow(/YouTube/)
+    expect(() => ws.storeFile('x.png', new Uint8Array())).toThrow()
+  })
+})

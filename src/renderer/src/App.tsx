@@ -41,7 +41,8 @@ export function App(): React.JSX.Element {
   const [sidebarHidden, setSidebarHidden] = useState(() => remember('sidebarHidden', false))
   const [panel, setPanel] = useState<'find' | 'trash' | 'settings' | null>(null)
   const [appearance, setAppearance] = useState<Appearance | null>(null)
-  useAppearance(appearance)
+  const theme = useAppearance(appearance)
+  const [toolbarOn, setToolbarOn] = useState<'rightclick' | 'shortcut' | 'selection'>('rightclick')
   const [toast, setToast] = useState<string | null>(null)
 
   const children = useMemo(() => childMap(pages), [pages])
@@ -64,7 +65,10 @@ export function App(): React.JSX.Element {
 
   useEffect(() => {
     api.appInfo().then(setInfo, () => undefined)
-    api.getSettings().then((s) => setAppearance(s.appearance), () => undefined)
+    api.getSettings().then((s) => {
+      setAppearance(s.appearance)
+      setToolbarOn(s.toolbar.openOn)
+    }, () => undefined)
     void refresh()
   }, [refresh])
 
@@ -281,6 +285,9 @@ export function App(): React.JSX.Element {
           onCreate={(parentId) => void create(parentId)}
           onFavorite={actions.favorite}
           onTrash={actions.trash}
+          theme={theme}
+          toolbarOn={toolbarOn}
+          onError={showError}
         />
       ) : (
         <main className="page-area empty-state">

@@ -38,6 +38,16 @@ export interface TrashItem {
   daysLeft: number
 }
 
+export interface SearchResult {
+  id: string
+  parentId: string | null
+  title: string
+  icon: string | null
+  /** Text around the match, when the match is in the page's text. */
+  snippet: string | null
+  inTitle: boolean
+}
+
 export interface PageUpdate {
   title?: string
   icon?: string | null
@@ -51,6 +61,9 @@ export type EventType =
   | 'page_open'
   | 'page_time'
   | 'page_create'
+  | 'page_edit'
+  | 'search'
+  | 'file_upload'
   | 'page_rename'
   | 'page_icon'
   | 'page_move'
