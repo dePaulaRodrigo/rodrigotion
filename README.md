@@ -9,6 +9,22 @@ the Claude project.
 
 ## Status
 
+**Phase 3 — Databases** (v0.3.0)
+
+- Full-page databases (database button next to "Pages" in the sidebar, a page's
+  ⋯ menu, or `/database full page`) and inline ones (`/database inline`)
+- Property types: text, number, URL, select, multi-select, status, date,
+  checkbox, relation (two-way), created/edited time, and calculations
+  (Progress = share of checkboxes ticked, ticked count, linked-page count)
+- Table and gallery views, several per database; filters (all must match),
+  sorts on several levels, show/hide and reorder columns, resize columns
+- Every row is a page, with its properties listed under the title
+- Templates (New ▾): a template can contain inline databases; each new row
+  gets its own empty copy (e.g. a student page with its monthly checklist)
+- Select rows → Export PDFs (student or teacher), one file each
+- Importing a CSV (or a Notion database export) makes a real database:
+  column types are guessed, and Notion's row pages come in as the rows' bodies
+
 **v0.2.3**
 
 - Line icons (Lucide, the free set closest to Notion's) for the app's buttons
@@ -68,7 +84,7 @@ the Claude project.
   for the statistics page in phase 5
 - Windows and Linux installers built automatically
 
-Next: phase 3, databases.
+Next: phase 4, importing the whole Notion workspace.
 
 ## Installing
 

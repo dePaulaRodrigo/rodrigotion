@@ -32,7 +32,7 @@ export function titleFromFileName(name: string): string {
   const base = basename(name, extname(name))
   // Some exports name files only by an id: no usable title there.
   if (/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$|^[0-9a-f]{32}$/i.test(base.trim())) return ''
-  return base.replace(/\s+[0-9a-f]{32}$/i, '').replace(/\s+[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i, '').trim() || 'Untitled'
+  return base.replace(/_all$/, "").replace(/\s+[0-9a-f]{32}$/i, '').replace(/\s+[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i, '').trim() || 'Untitled'
 }
 
 /** Opens zips (including a zip inside a zip, as Notion sometimes does) into a flat file list. */
@@ -68,7 +68,8 @@ export function prepareImport(
 
   // A document "A/B.md" goes inside "A.md" (Notion's layout for sub-pages).
   const keyOf = (p: string): string => p.slice(0, p.length - extname(p).length)
-  const keys = new Set(docs.map((d) => keyOf(d.path)))
+  // (A Notion database's full CSV is "X_all.csv"; its row pages are in the folder "X".)
+  const keys = new Set(docs.flatMap((d) => [keyOf(d.path), keyOf(d.path).replace(/_all$/, '')]))
   const stored = new Map<string, string>()
 
   const byName = new Map<string, SourceFile>()

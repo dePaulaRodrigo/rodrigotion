@@ -46,6 +46,10 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    block mode, System font, import tidying (tidyBlocks).
    Not yet: image page icons and covers, bookmark previews, batch PDF export
    (comes with databases), dates/mentions.
-3. Databases
+3. Databases — done (v0.3.0): core/databases.ts (rows/templates are pages
+   with database_id/props/is_template), renderer/database/*. Inline database
+   block 'database' {databaseId}; full-page = page kind 'database'.
+   CSV import → database (renderer/csv.ts guesses types).
+   Tests: tests/databases.test.ts, scripts/smoke-db.mjs.
 4. Notion import
 5. Claude connector (MCP) and stats dashboard

@@ -24,6 +24,18 @@ write(join(importDir, 'Food lesson 0123456789abcdef0123456789abcdef.html'), `<ht
 </div></article></body></html>`)
 write(join(importDir, 'Travel abcdefabcdefabcdefabcdefabcdefab.md'), '# Travel\n\nLevel: B1\n\n<aside>\n💡 Pack light!\n\n</aside>\n\n- bullet one\n- bullet two\n')
 write(join(importDir, '6180dfa2-9fc1-403a-8600-56aa11bb22cc.md'), '## Listening — Dolly Parton\n\nhttps://www.youtube.com/watch?v=ahEsjxTCRwM\n\nattachment:7e926fe6-fa28-4033-beed-1de715c34151:Dolly_s_House.mp4\n\n![Dolly Parton 2](attachment:1111:missing.jpg)\n')
+{
+  const { zipSync, strToU8 } = await import('fflate')
+  const id = ' 0123456789abcdef0123456789abcdef'
+  write(
+    join(importDir, 'Notion export.zip'),
+    zipSync({
+      [`Lessons${id}.csv`]: strToU8('Name,Level\nFood,A2\n'),
+      [`Lessons${id}_all.csv`]: strToU8('Name,Level,Done,Subjects,Date\nFood,A2,Yes,"Grammar, Vocabulary","November 25, 2026"\nTravel,B1,No,Grammar,\nAirport,A2,No,,\n'),
+      [`Lessons${id}/Food${id}.md`]: strToU8('# Food\n\nLevel: A2\nDone: Yes\n\nWhat did you eat today?\n')
+    })
+  )
+}
 write(join(importDir, 'Vocabulary.csv'), 'Word,Meaning\nbread,"pão, de forma"\neggs,ovos\n')
 const pdfDir = join(dataDir, 'pdfs')
 mkdirSync(pdfDir, { recursive: true })
@@ -38,6 +50,7 @@ const launch = () =>
       RODRIGOTION_IMPORT_FILES: ['Food lesson 0123456789abcdef0123456789abcdef.html', 'Travel abcdefabcdefabcdefabcdefabcdefab.md', 'Vocabulary.csv']
         .map((f) => join(importDir, f))
         .concat(join(importDir, '6180dfa2-9fc1-403a-8600-56aa11bb22cc.md'))
+        .concat(join(importDir, 'Notion export.zip'))
         .concat(join(pdfDir, 'teacher.pdf')) // made earlier in this run
         .join('|')
     }
@@ -232,7 +245,17 @@ if (!imageOk) process.exit(1)
 
 // Import: Notion-style HTML and Markdown, and a CSV.
 await win.locator('.sidebar-action', { hasText: 'Import' }).click()
-await win.getByText('Imported 5 pages').waitFor()
+await win.getByText('Imported 6 pages').waitFor()
+// A Notion database export becomes a database, with guessed column types and row pages.
+await win.locator('.tree-title', { hasText: /^Lessons$/ }).click()
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.tag', { hasText: 'Vocabulary' }).waitFor()
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.cell-date', { hasText: '2026' }).waitFor()
+if ((await win.locator('.db-table tbody tr').count()) !== 3) throw new Error('expected 3 rows from Lessons_all.csv')
+await shot('9-import-database.png')
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).hover()
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.db-open').click()
+await win.locator('.bn-editor', { hasText: 'What did you eat today?' }).waitFor()
+if ((await win.locator('.bn-editor').innerText()).includes('Level: A2')) throw new Error('property lines left in the row page')
 await win.locator('.tree-title', { hasText: 'Listening — Dolly Parton' }).click()
 await win.locator('.embed-frame iframe').waitFor()
 await win.locator('.bn-editor', { hasText: 'Dolly_s_House.mp4: video file not imported' }).waitFor()
@@ -249,7 +272,7 @@ await win.locator('.tree-title', { hasText: 'Travel' }).click()
 await win.locator('.callout', { hasText: 'Pack light!' }).waitFor()
 await win.locator('.bn-editor li, .bn-editor [data-content-type="bulletListItem"]', { hasText: 'bullet two' }).first().waitFor()
 await win.locator('.tree-title', { hasText: 'Vocabulary' }).click()
-await win.locator('.bn-editor td, .bn-editor th', { hasText: 'pão, de forma' }).first().waitFor()
+await win.locator('.db-table td', { hasText: 'pão, de forma' }).first().waitFor()
 await shot('9-import-csv.png')
 await win.locator('.tree-title', { hasText: /^teacher$/ }).click()
 await win.locator('.bn-editor', { hasText: 'Answer key: ate, drank' }).waitFor()

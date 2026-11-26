@@ -6,9 +6,11 @@
 // are guessed from font size), since a PDF doesn't record what the blocks were.
 
 import { BlockNoteEditor } from '@blocknote/core'
-import type { ImportedDoc } from '@shared/types'
+import type { ImportedDoc, PropertyValue } from '@shared/types'
 import { api } from './api'
 import { editorOptions, embedUrl, schema } from './blocks'
+import { guessType, parseCsv, parseDate, type Guess } from './csv'
+export { guessType, parseCsv, parseDate }
 
 type Block = ReturnType<AppEditorType['tryParseHTMLToBlocks']>[number]
 type AppEditorType = typeof schema.BlockNoteEditor
@@ -147,39 +149,6 @@ function markdownToHtml(md: string): string {
   return e.blocksToHTMLLossy(e.tryParseMarkdownToBlocks(md))
 }
 
-/** A CSV becomes a simple table; the first row is the header. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let cell = ''
-  let quoted = false
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') {
-        cell += '"'
-        i++
-      } else if (c === '"') quoted = false
-      else cell += c
-    } else if (c === '"') quoted = true
-    else if (c === ',') {
-      row.push(cell)
-      cell = ''
-    } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++
-      row.push(cell)
-      rows.push(row)
-      row = []
-      cell = ''
-    } else cell += c
-  }
-  if (cell !== '' || row.length > 0) {
-    row.push(cell)
-    rows.push(row)
-  }
-  return rows.filter((r) => r.some((c) => c.trim() !== ''))
-}
-
 function fromCsv(text: string): AnyBlock[] {
   const rows = parseCsv(text)
   if (rows.length === 0) return []
@@ -302,35 +271,150 @@ export function tidyBlocks(blocks: AnyBlock[]): AnyBlock[] {
   })
 }
 
+/** Converts a document to blocks (and the title written inside it, if any). */
+async function toBlocks(doc: ImportedDoc): Promise<{ title: string | null; blocks: AnyBlock[] }> {
+  let title: string | null = null
+  let blocks: AnyBlock[] = []
+  if (doc.kind === 'html') ({ title, blocks } = fromHtml(doc.text ?? ''))
+  else if (doc.kind === 'markdown') ({ title, blocks } = fromMarkdown(doc.text ?? ''))
+  else if (doc.kind === 'csv') blocks = fromCsv(doc.text ?? '')
+  else if (doc.kind === 'pdf' && doc.data) blocks = await fromPdf(doc.data)
+  blocks = tidyBlocks(blocks)
+  // No title in the file or its name: use the first heading.
+  if (!title && (!doc.title || doc.title === 'Untitled')) {
+    const heading = blocks.find((b) => b.type === 'heading')
+    title = heading ? plainText(heading.content).trim() || null : null
+  }
+  return { title, blocks }
+}
+
+async function saveBlocks(pageId: string, blocks: AnyBlock[]): Promise<void> {
+  if (blocks.length === 0) return
+  // Round-trip through the editor so the saved JSON is complete and valid.
+  const e = editor()
+  e.replaceBlocks(e.document, blocks as never)
+  await api.savePageContent(pageId, JSON.stringify(e.document))
+  await api.endEditingSession(pageId)
+}
+
+// ---- CSV → database ------------------------------------------------------------------
+
+/**
+ * A CSV becomes a full-page database. When it came from Notion with its page
+ * folder ("Lessons.csv" + "Lessons/Food.md"), each row also gets its page body.
+ */
+async function importDatabase(csv: ImportedDoc, rowDocs: ImportedDoc[], parentId: string | null): Promise<string> {
+  const table = parseCsv(csv.text ?? '')
+  const header = table[0] ?? ['Name']
+  const body = table.slice(1)
+  const database = await api.createDatabase(parentId, false, csv.title)
+  await api.updatePage(database.pageId, { title: csv.title })
+  const titleCol = 0
+  const propIds: (string | null)[] = []
+  const types: Guess[] = []
+  for (let c = 0; c < header.length; c++) {
+    if (c === titleCol) {
+      propIds.push('title')
+      types.push('text')
+      // Keep the CSV's name for the title column.
+      if (header[c].trim() && header[c].trim() !== 'Name') await api.updateProperty(database.id, 'title', { name: header[c].trim() })
+      continue
+    }
+    const type = guessType(body.map((r) => r[c] ?? ''))
+    const prop = await api.addProperty(database.id, type, header[c].trim() || `Column ${c + 1}`, {})
+    propIds.push(prop.id)
+    types.push(type)
+  }
+  const optionIds = new Map<string, string>()
+  const option = async (propId: string, name: string): Promise<string> => {
+    const key = `${propId}|${name.toLowerCase()}`
+    if (!optionIds.has(key)) optionIds.set(key, (await api.addOption(database.id, propId, name)).id)
+    return optionIds.get(key)!
+  }
+  const byTitle = new Map(rowDocs.map((d) => [d.title.toLowerCase(), d]))
+  for (const r of body) {
+    const title = (r[titleCol] ?? '').trim()
+    const page = await api.createRow(database.id, { title, templateId: null })
+    for (let c = 0; c < header.length; c++) {
+      const id = propIds[c]
+      const raw = (r[c] ?? '').trim()
+      if (!id || id === 'title' || raw === '') continue
+      let value: PropertyValue = null
+      switch (types[c]) {
+        case 'checkbox':
+          value = /^(yes|true)$/i.test(raw)
+          break
+        case 'number': {
+          const n = parseFloat(raw.replace(',', '.'))
+          value = Number.isFinite(n) ? (raw.endsWith('%') ? n / 100 : n) : null
+          break
+        }
+        case 'date':
+          value = parseDate(raw)
+          break
+        case 'select':
+          value = await option(id, raw)
+          break
+        case 'multiSelect':
+          value = []
+          for (const part of raw.split(/,\s*/).filter(Boolean)) (value as string[]).push(await option(id, part))
+          break
+        default:
+          value = raw
+      }
+      if (value !== null) await api.setRowProp(page.id, id, value)
+    }
+    // The row's page body, from Notion's page file, without the property lines at its top.
+    const doc = byTitle.get(title.toLowerCase())
+    if (doc) {
+      if (doc.kind === 'markdown' && doc.text) {
+        const names = header.map((h) => h.trim().toLowerCase())
+        const lines = doc.text.split('\n')
+        let i = 0
+        if (/^#\s/.test(lines[0] ?? '')) i = 1
+        while (i < lines.length && (lines[i].trim() === '' || names.includes(lines[i].split(':')[0].trim().toLowerCase()))) i++
+        doc.text = lines.slice(i).join('\n')
+      }
+      const { blocks } = await toBlocks(doc)
+      // Notion's HTML pages repeat the properties in a table at the top.
+      const clean = doc.kind === 'html' ? blocks.filter((b, k) => !(k === 0 && b.type === 'table')) : blocks
+      await saveBlocks(page.id, clean)
+    }
+  }
+  return database.pageId
+}
+
 /** Creates pages for the imported documents. Returns the id of the first page made. */
-export async function importDocs(docs: ImportedDoc[], parentId: string | null): Promise<{ first: string | null; count: number }> {
+export async function importDocs(input: ImportedDoc[], parentId: string | null): Promise<{ first: string | null; count: number }> {
+  let docs = input
   const pageIds = new Map<string, string>()
   let first: string | null = null
+  let count = 0
+  // Notion exports a database twice: "X.csv" (current view) and "X_all.csv"
+  // (every row). Keep the full one, under the plain name.
+  const keys = new Set(docs.map((d) => d.key))
+  docs = docs
+    .filter((d) => !(d.kind === 'csv' && keys.has(`${d.key}_all`)))
+    .map((d) => (d.kind === 'csv' && d.key.endsWith('_all') ? { ...d, key: d.key.slice(0, -4), title: d.title.replace(/_all$/, '') } : d))
+  // Documents inside a CSV's folder are that database's rows.
+  const csvKeys = new Set(docs.filter((d) => d.kind === 'csv').map((d) => d.key))
+  const isRow = (d: ImportedDoc): boolean => !!d.parentKey && csvKeys.has(d.parentKey) && d.kind !== 'csv'
   for (const doc of docs) {
-    let title: string | null = null
-    let blocks: AnyBlock[] = []
-    if (doc.kind === 'html') ({ title, blocks } = fromHtml(doc.text ?? ''))
-    else if (doc.kind === 'markdown') ({ title, blocks } = fromMarkdown(doc.text ?? ''))
-    else if (doc.kind === 'csv') blocks = fromCsv(doc.text ?? '')
-    else if (doc.kind === 'pdf' && doc.data) blocks = await fromPdf(doc.data)
-
-    blocks = tidyBlocks(blocks)
-    // No title in the file or its name: use the first heading.
-    if (!title && (!doc.title || doc.title === 'Untitled')) {
-      const heading = blocks.find((b) => b.type === 'heading')
-      title = heading ? plainText(heading.content).trim() || null : null
-    }
+    if (isRow(doc)) continue
     const parent = (doc.parentKey && pageIds.get(doc.parentKey)) || parentId
+    if (doc.kind === 'csv') {
+      const pageId = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent)
+      pageIds.set(doc.key, pageId)
+      first ??= pageId
+      count++
+      continue
+    }
+    const { title, blocks } = await toBlocks(doc)
     const page = await api.createPage(parent, title || doc.title)
     pageIds.set(doc.key, page.id)
     first ??= page.id
-    if (blocks.length > 0) {
-      // Round-trip through the editor so the saved JSON is complete and valid.
-      const e = editor()
-      e.replaceBlocks(e.document, blocks as never)
-      await api.savePageContent(page.id, JSON.stringify(e.document))
-      await api.endEditingSession(page.id)
-    }
+    count++
+    await saveBlocks(page.id, blocks)
   }
-  return { first, count: docs.length }
+  return { first, count }
 }
