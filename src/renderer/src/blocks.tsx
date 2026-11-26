@@ -19,7 +19,9 @@ import {
   withMultiColumn
 } from '@blocknote/xl-multi-column'
 import { createReactBlockSpec, getDefaultReactSlashMenuItems, type DefaultReactSuggestionItem } from '@blocknote/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { bridge, useBridge } from './bridge'
+import { displayTitle, fold } from './tree'
 import QRCode from 'qrcode'
 
 // ---- callout -------------------------------------------------------------
@@ -187,6 +189,97 @@ const Embed = createReactBlockSpec(
   }
 )
 
+// ---- link to page ------------------------------------------------------------
+
+const PageLink = createReactBlockSpec(
+  {
+    type: 'pageLink',
+    propSchema: { pageId: { default: '' } },
+    content: 'none'
+  },
+  {
+    render: ({ block, editor }) => {
+      const { pages } = useBridge()
+      const [query, setQuery] = useState('')
+      const target = pages.find((p) => p.id === block.props.pageId)
+      const matches = useMemo(
+        () => pages.filter((p) => fold(p.title).includes(fold(query))).slice(0, 8),
+        [pages, query]
+      )
+      if (!block.props.pageId) {
+        return (
+          <div className="pagelink-picker" contentEditable={false}>
+            <input
+              autoFocus
+              placeholder="Link to which page? Type to search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter' && matches[0]) editor.updateBlock(block, { props: { pageId: matches[0].id } })
+                if (e.key === 'Escape') editor.removeBlocks([block])
+              }}
+            />
+            {matches.map((p) => (
+              <button key={p.id} onClick={() => editor.updateBlock(block, { props: { pageId: p.id } })}>
+                <span>{p.icon ?? '📄'}</span> {displayTitle(p.title)}
+              </button>
+            ))}
+          </div>
+        )
+      }
+      return (
+        <button
+          className={`pagelink${target ? '' : ' missing'}`}
+          contentEditable={false}
+          onClick={() => target && bridge.open(target.id)}
+        >
+          <span className="pagelink-icon">{target?.icon ?? '📄'}</span>
+          <span className="pagelink-title">{target ? displayTitle(target.title) : 'Page in the trash or deleted'}</span>
+        </button>
+      )
+    }
+  }
+)
+
+// ---- table of contents -------------------------------------------------------
+
+const TableOfContents = createReactBlockSpec(
+  { type: 'toc', propSchema: {}, content: 'none' },
+  {
+    render: ({ editor }) => {
+      const read = (): { id: string; level: number; text: string }[] =>
+        (editor.document as unknown as { id: string; type: string; props: unknown; content: unknown }[])
+          .filter((b) => b.type === 'heading')
+          .map((b) => ({
+            id: b.id,
+            level: (b.props as { level?: number }).level ?? 1,
+            text: Array.isArray(b.content)
+              ? (b.content as { text?: string }[]).map((c) => c.text ?? '').join('')
+              : ''
+          }))
+      const [headings, setHeadings] = useState(read)
+      useEffect(() => editor.onChange(() => setHeadings(read())), [editor])
+      return (
+        <nav className="toc" contentEditable={false}>
+          {headings.length === 0 && <span className="toc-empty">Add headings to build the table of contents.</span>}
+          {headings.map((h) => (
+            <button
+              key={h.id}
+              className={`toc-item toc-${h.level}`}
+              onClick={() =>
+                document.querySelector(`[data-id="${h.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              {h.text || 'Untitled heading'}
+            </button>
+          ))}
+        </nav>
+      )
+    }
+  }
+)
+
 // ---- teacher-only note -----------------------------------------------------
 
 const TeacherNote = createReactBlockSpec(
@@ -218,7 +311,9 @@ export const schema = withMultiColumn(
       ...defaultBlockSpecs,
       callout: Callout(),
       embed: Embed(),
-      teacherNote: TeacherNote()
+      teacherNote: TeacherNote(),
+      pageLink: PageLink(),
+      toc: TableOfContents()
     }
   })
 )
@@ -231,39 +326,157 @@ export const editorOptions = {
 
 export type AppEditor = typeof schema.BlockNoteEditor
 
+/**
+ * Notion's names and shortcuts for BlockNote's built-in items, keyed by
+ * BlockNote's English title. A null name hides the item.
+ */
+const NOTION_NAMES: Record<string, { title: string | null; aliases: string[] }> = {
+  Paragraph: { title: 'Text', aliases: ['text', 'plain', 'paragraph', 'p'] },
+  'Heading 1': { title: 'Heading 1', aliases: ['h1', '#', 'title', 'big'] },
+  'Heading 2': { title: 'Heading 2', aliases: ['h2', '##', 'subtitle', 'medium'] },
+  'Heading 3': { title: 'Heading 3', aliases: ['h3', '###', 'small'] },
+  'Heading 4': { title: null, aliases: [] },
+  'Heading 5': { title: null, aliases: [] },
+  'Heading 6': { title: null, aliases: [] },
+  'Toggle Heading 1': { title: 'Toggle heading 1', aliases: ['th1', 'toggle h1', 'toggleheading'] },
+  'Toggle Heading 2': { title: 'Toggle heading 2', aliases: ['th2', 'toggle h2', 'toggleheading'] },
+  'Toggle Heading 3': { title: 'Toggle heading 3', aliases: ['th3', 'toggle h3', 'toggleheading'] },
+  'Bullet List': { title: 'Bulleted list', aliases: ['bullet', 'bulleted', 'ul', '-', 'list'] },
+  'Numbered List': { title: 'Numbered list', aliases: ['numbered', 'num', 'ol', '1.', 'list'] },
+  'Check List': { title: 'To-do list', aliases: ['todo', 'to-do', 'checkbox', 'check', '[]', 'task'] },
+  'Toggle List': { title: 'Toggle list', aliases: ['toggle', '>', 'collapse', 'details'] },
+  Quote: { title: 'Quote', aliases: ['quote', '"', 'citation', 'blockquote'] },
+  Divider: { title: 'Divider', aliases: ['divider', 'div', 'hr', '---', 'line', 'separator'] },
+  Table: { title: 'Table', aliases: ['table', 'tab', 'grid', 'simple table'] },
+  'Code Block': { title: 'Code', aliases: ['code', 'codeblock', '```'] },
+  Image: { title: 'Image', aliases: ['image', 'img', 'picture', 'photo', 'jpg', 'png'] },
+  Video: { title: null, aliases: [] }, // video files aren't stored; "Video" below embeds a link
+  Audio: { title: 'Audio', aliases: ['audio', 'sound', 'mp3', 'listening'] },
+  File: { title: 'File', aliases: ['file', 'attachment', 'upload', 'pdf'] },
+  Emoji: { title: 'Emoji', aliases: ['emoji', 'emoticon', ':'] },
+  'Page Break': { title: 'Page break (PDF)', aliases: ['page break', 'break', 'pdf'] }
+}
+
+const COLORS: [string, string][] = [
+  ['default', 'Default'],
+  ['gray', 'Gray'],
+  ['brown', 'Brown'],
+  ['orange', 'Orange'],
+  ['yellow', 'Yellow'],
+  ['green', 'Green'],
+  ['blue', 'Blue'],
+  ['purple', 'Purple'],
+  ['pink', 'Pink'],
+  ['red', 'Red']
+]
+
 export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] {
+  const current = (): ReturnType<AppEditor['getTextCursorPosition']>['block'] => editor.getTextCursorPosition().block
+  const icon = (text: string): React.JSX.Element => <span className="slash-icon">{text}</span>
+
+  // Built-in items, renamed to Notion's names.
+  const builtIn = [...getDefaultReactSlashMenuItems(editor), ...getMultiColumnSlashMenuItems(editor)].flatMap((item) => {
+    const columns = item.title.match(/^(Two|Three|Four) Columns?$/i)
+    if (columns) {
+      const n = { two: 2, three: 3, four: 4 }[columns[1].toLowerCase() as 'two' | 'three' | 'four']
+      return [{ ...item, title: `${n} columns`, aliases: ['col', 'columns', `${n}col`, `${n} col`] }]
+    }
+    const notion = NOTION_NAMES[item.title]
+    if (!notion) return [item]
+    if (notion.title === null) return []
+    return [{ ...item, title: notion.title, aliases: [...notion.aliases, ...(item.aliases ?? [])] }]
+  })
+
   const own: DefaultReactSuggestionItem[] = [
     {
-      title: 'Callout',
-      subtext: 'Make text stand out in a coloured box',
-      aliases: ['callout', 'note', 'box', 'tip'],
+      title: 'Page',
+      subtext: 'Create a page inside this one',
+      aliases: ['page', 'subpage', 'new page'],
       group: 'Basic blocks',
-      icon: <span className="slash-icon">💡</span>,
+      icon: icon('📄'),
+      onItemClick: () => {
+        const parent = bridge.get().currentPageId
+        void bridge.createPage(parent).then((id) => {
+          if (!id) return
+          insertOrUpdateBlockForSlashMenu(editor, { type: 'pageLink', props: { pageId: id } })
+          bridge.open(id)
+        })
+      }
+    },
+    {
+      title: 'Link to page',
+      subtext: 'Link to an existing page',
+      aliases: ['link', 'link to page', 'page link', 'mention page'],
+      group: 'Basic blocks',
+      icon: icon('↗️'),
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'pageLink' })
+    },
+    {
+      title: 'Callout',
+      subtext: 'Make writing stand out',
+      aliases: ['callout', 'note', 'box', 'tip', 'aside'],
+      group: 'Basic blocks',
+      icon: icon('💡'),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'callout' })
     },
     {
       title: 'Teacher only',
-      subtext: 'Notes and answer keys left out of the student PDF',
+      subtext: 'Hidden when presenting and in the student PDF',
       aliases: ['teacher', 'answer', 'key', 'private', 'professor'],
       group: 'Basic blocks',
-      icon: <span className="slash-icon">🍎</span>,
+      icon: icon('🍎'),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'teacherNote' })
     },
     {
-      title: 'YouTube / embed',
-      subtext: 'Play a YouTube or Vimeo video inside the page',
-      aliases: ['youtube', 'video', 'embed', 'vimeo', 'link'],
+      title: 'Table of contents',
+      subtext: 'Show an outline of the headings',
+      aliases: ['toc', 'table of contents', 'outline', 'index'],
+      group: 'Advanced',
+      icon: icon('📑'),
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'toc' })
+    },
+    {
+      title: 'Video',
+      subtext: 'Embed a YouTube or Vimeo link',
+      aliases: ['video', 'youtube', 'vimeo', 'yt'],
       group: 'Media',
-      icon: <span className="slash-icon">▶️</span>,
+      icon: icon('▶️'),
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' })
+    },
+    {
+      title: 'Embed',
+      subtext: 'Embed a link',
+      aliases: ['embed', 'link', 'iframe'],
+      group: 'Media',
+      icon: icon('🔗'),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' })
     }
   ]
-  const defaults = [...getDefaultReactSlashMenuItems(editor), ...getMultiColumnSlashMenuItems(editor)]
-  // Put each of ours after the last default item of the same group.
-  const result = [...defaults]
+
+  // Notion's /red, /blue background, ...: colour the current block.
+  const colors: DefaultReactSuggestionItem[] = COLORS.flatMap(([value, name]) => [
+    {
+      title: name,
+      subtext: value === 'default' ? 'Default text colour' : `${name} text`,
+      aliases: [`${name.toLowerCase()} text`, 'color', 'colour'],
+      group: 'Color',
+      icon: <span className="slash-icon slash-color" data-text-color={value}>A</span>,
+      onItemClick: () => editor.updateBlock(current(), { props: { textColor: value } } as never)
+    },
+    {
+      title: value === 'default' ? 'Default background' : `${name} background`,
+      subtext: value === 'default' ? 'No background' : `${name} background`,
+      aliases: ['background', 'highlight', 'bg', 'color', 'colour'],
+      group: 'Color',
+      icon: <span className="slash-icon slash-color" data-background-color={value}>A</span>,
+      onItemClick: () => editor.updateBlock(current(), { props: { backgroundColor: value } } as never)
+    }
+  ])
+
+  const result = [...builtIn]
   for (const item of own) {
     const lastOfGroup = result.map((d) => d.group).lastIndexOf(item.group)
     result.splice(lastOfGroup === -1 ? result.length : lastOfGroup + 1, 0, item)
   }
-  return result
+  return [...result, ...colors]
 }

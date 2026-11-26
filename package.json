@@ -1,7 +1,7 @@
 {
   "name": "rodrigotion",
   "productName": "Rodrigotion",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A personal, local-only Notion replacement.",
   "author": "Rodrigo de Paula",
   "license": "UNLICENSED",
@@ -35,6 +35,8 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "fflate": "^0.8.3",
+    "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.65.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

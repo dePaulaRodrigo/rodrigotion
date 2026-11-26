@@ -9,6 +9,7 @@ import type {
   Actor,
   Appearance,
   BackupInfo,
+  ImportedDoc,
   HistoryEntry,
   HistoryVersion,
   EventType,
@@ -26,6 +27,7 @@ import { Backups } from './backups'
 import { loadSettings, saveSettings } from './settings'
 import { FileStore, type StoredFile } from './files'
 import { History } from './history'
+import { prepareImport, type SourceFile } from './importer'
 
 export interface WorkspaceOptions {
   /** Replaceable clock, for tests. */
@@ -139,6 +141,13 @@ export class Workspace {
     const file = this.files.store(name, data)
     this.events.log('file_upload', pageId, { kind: file.kind, bytes: file.bytes }, actor)
     return file
+  }
+
+  /** Reads files to import (images inside them are stored straight away). */
+  prepareImport(files: SourceFile[], extra?: (path: string) => Uint8Array | null): ImportedDoc[] {
+    const docs = prepareImport(files, (name, data) => this.storeFile(name, data), extra)
+    this.events.log('page_import', null, { files: files.length, pages: docs.length })
+    return docs
   }
 
   search(query: string): SearchResult[] {

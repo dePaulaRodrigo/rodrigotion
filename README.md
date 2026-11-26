@@ -9,6 +9,18 @@ the Claude project.
 
 ## Status
 
+**v0.2.1**
+
+- Slash menu uses Notion's names and shortcuts: `/text`, `/h1`–`/h3`, `/todo`,
+  `/bullet`, `/num`, `/toggle`, `/th1`, `/quote`, `/div`, `/callout`, `/code`,
+  `/table`, `/img`, `/video`, `/audio`, `/file`, `/embed`, `/page`, `/link`,
+  `/toc`, `/col`, and colours like `/red` or `/gray background`
+- New blocks: Page (sub-page), Link to page, Table of contents
+- Import pages: sidebar → Import, or a page's ⋯ menu → Import pages into this
+  one. Markdown, HTML, CSV (as a table), PDF (text only) or a Notion export .zip.
+  Notion's callouts, toggles, columns, colours, highlights, images and
+  sub-pages come across.
+
 **Phase 2 — Editor** (v0.2.0)
 
 - Notion-style block editor: type `/` for blocks, drag handles, Markdown shortcuts

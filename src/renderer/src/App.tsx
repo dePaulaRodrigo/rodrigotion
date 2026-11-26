@@ -13,6 +13,8 @@ import { QuickFind } from './components/QuickFind'
 import { SettingsPanel } from './components/SettingsPanel'
 import { HistoryPanel } from './components/HistoryPanel'
 import { useAppearance } from './useAppearance'
+import { bridge } from './bridge'
+import { importDocs } from './importer'
 
 const SAVE_DELAY = 300
 
@@ -243,6 +245,26 @@ export function App(): React.JSX.Element {
     [attempt, currentId, flushTitles, pages]
   )
 
+  const importPages = useCallback(
+    async (parentId: string | null) => {
+      try {
+        flushTitles()
+        const docs = await api.pickImportFiles()
+        if (docs.length === 0) return
+        setToast(`Importing ${docs.length} ${docs.length === 1 ? 'page' : 'pages'}…`)
+        const { first, count } = await importDocs(docs, parentId)
+        await refresh()
+        if (parentId) toggle(parentId, true)
+        if (first) setCurrentId(first)
+        setToast(`Imported ${count} ${count === 1 ? 'page' : 'pages'}`)
+      } catch (e) {
+        showError(errorMessage(e))
+        await refresh()
+      }
+    },
+    [flushTitles, refresh, toggle, showError]
+  )
+
   const actions: SidebarActions = {
     open,
     create: (parentId) => void create(parentId),
@@ -260,6 +282,7 @@ export function App(): React.JSX.Element {
     },
     openTrash: () => setPanel('trash'),
     openSettings: () => setPanel('settings'),
+    importPages: (parentId) => void importPages(parentId),
     openDataFolder: () => void api.openDataFolder(),
     backupNow: () =>
       void api.backupNow().then(
@@ -296,6 +319,20 @@ export function App(): React.JSX.Element {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [create, toggleSidebar, togglePresent])
+
+  // Editor blocks (page links, "/page") read pages and open/create them through the bridge.
+  useEffect(() => bridge.update({ pages, currentPageId: currentId }), [pages, currentId])
+  bridge.open = open
+  bridge.createPage = async (parentId) => {
+    try {
+      const p = await api.createPage(parentId)
+      await refresh()
+      return p.id
+    } catch (e) {
+      showError(errorMessage(e))
+      return null
+    }
+  }
 
   const current = page && pages.find((p) => p.id === page.id)
 
@@ -346,6 +383,7 @@ export function App(): React.JSX.Element {
           presenting={presenting}
           onPresent={togglePresent}
           onExportPdf={(variant, flush) => void exportPdf(variant, flush)}
+          onImport={(parentId) => void importPages(parentId)}
           onError={showError}
         />
       ) : (

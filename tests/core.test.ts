@@ -373,3 +373,30 @@ describe('history', () => {
     expect(ws.listHistory(p.id)).toEqual([])
   })
 })
+
+describe('import', () => {
+  it('names pages from Notion file names and nests sub-pages', async () => {
+    const { zipSync, strToU8 } = await import('fflate')
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
+    const zip = zipSync({
+      'Food 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d.md': strToU8('# Food\n\n![](Food%201a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d/pic.png)\n'),
+      'Food 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d/pic.png': png,
+      'Food 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d/Breakfast ffffffffffffffffffffffffffffffff.html': strToU8('<img src="pic.png">'),
+      'Food 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d/Breakfast ffffffffffffffffffffffffffffffff/pic.png': png
+    })
+    const docs = ws.prepareImport([{ path: 'Export.zip', data: zip }])
+    expect(docs.map((d) => [d.title, d.kind, d.parentKey !== null])).toEqual([
+      ['Food', 'markdown', false],
+      ['Breakfast', 'html', true]
+    ])
+    expect(docs[1].parentKey).toBe(docs[0].key)
+    expect(docs[0].text).toMatch(/!\[\]\(rodrigotion-file:\/\/file\/[0-9a-f]{64}\.png\)/)
+    expect(docs[1].text).toMatch(/src="rodrigotion-file:\/\/file\/[0-9a-f]{64}\.png"/)
+  })
+
+  it('leaves web links and missing files alone', () => {
+    const md = new TextEncoder().encode('[site](https://example.com) ![](missing.png)')
+    const [doc] = ws.prepareImport([{ path: 'notes.md', data: md }])
+    expect(doc.text).toBe('[site](https://example.com) ![](missing.png)')
+  })
+})

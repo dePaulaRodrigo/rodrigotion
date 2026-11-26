@@ -38,8 +38,10 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 2. Editor (BlockNote) — done (v0.2.0): blocks incl. callout, teacher-only,
    YouTube embed, columns; right-click toolbar; images/audio in files/;
    30-day history; presentation mode (F5); teacher/student PDF export.
+   v0.2.1: Notion slash names (blocks.tsx NOTION_NAMES), page link + TOC
+   blocks, single-page import (core/importer.ts + renderer/importer.ts).
    Not yet: image page icons and covers, bookmark previews, batch PDF export
-   (comes with databases), link-to-page blocks.
+   (comes with databases), dates/mentions.
 3. Databases
 4. Notion import
 5. Claude connector (MCP) and stats dashboard

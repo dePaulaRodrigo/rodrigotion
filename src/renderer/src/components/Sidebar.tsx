@@ -15,6 +15,7 @@ export interface SidebarActions {
   quickFind: () => void
   openTrash: () => void
   openSettings: () => void
+  importPages: (parentId: string | null) => void
   openDataFolder: () => void
   backupNow: () => void
   hide: () => void
@@ -53,6 +54,7 @@ export function Sidebar(props: Props): React.JSX.Element {
         },
         { label: 'Rename', icon: '✎', onClick: () => setRenaming(page.id) },
         { label: 'Add a sub-page', icon: '+', onClick: () => actions.create(page.id) },
+        { label: 'Import pages into this one…', icon: '⤒', onClick: () => actions.importPages(page.id) },
         'divider',
         { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => actions.trash(page.id) }
       ]
@@ -225,6 +227,10 @@ export function Sidebar(props: Props): React.JSX.Element {
       <button className="sidebar-action" onClick={() => actions.create(null)}>
         <span className="sidebar-action-icon">＋</span> New page
         <span className="sidebar-hint">Ctrl+N</span>
+      </button>
+      <button className="sidebar-action" onClick={() => actions.importPages(null)}>
+        <span className="sidebar-action-icon">⤒</span> Import
+        <span className="sidebar-hint">MD · HTML · CSV · PDF · ZIP</span>
       </button>
 
       <div className="sidebar-scroll">

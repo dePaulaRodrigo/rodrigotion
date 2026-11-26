@@ -927,7 +927,13 @@ textarea {
   width: 100%;
   padding: 14px 16px 14px 12px;
   border-radius: 6px;
+}
+.callout[data-background-color='default'] {
   background: var(--hover);
+}
+/* The callout box carries the colour itself (rounded, padded), not the block around it. */
+.bn-block-content[data-content-type='callout'][data-background-color] {
+  background-color: transparent !important;
 }
 .callout-icon-wrap {
   position: relative;
@@ -1350,4 +1356,85 @@ textarea {
 /* Students see the screen while presenting: teacher-only blocks stay hidden. */
 .app.presenting .bn-block-outer:has(> .bn-block > .react-renderer > .bn-block-content[data-content-type='teacherNote']) {
   display: none;
+}
+
+/* ---- page links, table of contents, colour items ----------------------- */
+
+.pagelink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 2px;
+  border-radius: 4px;
+}
+.pagelink:hover {
+  background: var(--hover);
+}
+.pagelink-title {
+  font-weight: 500;
+  border-bottom: 1px solid var(--border);
+}
+.pagelink.missing .pagelink-title {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.pagelink-picker {
+  width: 100%;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--hover);
+  display: flex;
+  flex-direction: column;
+}
+.pagelink-picker input {
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 4px 6px;
+}
+.pagelink-picker button {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.pagelink-picker button:hover {
+  background: var(--hover);
+}
+.toc {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 4px 0;
+}
+.toc-item {
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: var(--text-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+.toc-item:hover {
+  background: var(--hover);
+}
+.toc-2 {
+  margin-left: 20px;
+}
+.toc-3 {
+  margin-left: 40px;
+}
+.toc-empty {
+  color: var(--text-faint);
+}
+.slash-color {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
 }

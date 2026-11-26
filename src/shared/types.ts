@@ -67,6 +67,19 @@ export interface HistoryVersion extends HistoryEntry {
   previousContent: string | null
 }
 
+/** A document read from an imported file, ready to become a page. */
+export interface ImportedDoc {
+  /** Path without extension; sub-pages name their parent with parentKey. */
+  key: string
+  parentKey: string | null
+  title: string
+  kind: 'markdown' | 'html' | 'csv' | 'pdf'
+  /** Text of markdown, HTML and CSV files (images already stored and relinked). */
+  text?: string
+  /** Bytes of a PDF (its text is read in the window). */
+  data?: Uint8Array
+}
+
 export interface PageUpdate {
   title?: string
   icon?: string | null
@@ -85,6 +98,7 @@ export type EventType =
   | 'file_upload'
   | 'history_view'
   | 'pdf_export'
+  | 'page_import'
   | 'presentation'
   | 'history_restore'
   | 'page_rename'

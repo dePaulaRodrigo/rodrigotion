@@ -24,6 +24,7 @@ interface Props {
   onExportPdf: (variant: 'teacher' | 'student', flush: () => void) => void
   presenting: boolean
   onPresent: () => void
+  onImport: (parentId: string) => void
   favorite: boolean
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
@@ -96,6 +97,7 @@ export function PageView(props: Props): React.JSX.Element {
                 y: r.bottom + 4,
                 items: [
                   { label: 'Add a sub-page', icon: '+', onClick: () => props.onCreate(page.id) },
+                  { label: 'Import pages into this one…', icon: '⤒', onClick: () => props.onImport(page.id) },
                   {
                     label: 'Page history',
                     icon: '🕘',

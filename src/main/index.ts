@@ -3,12 +3,14 @@
 
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, resolve as resolvePath, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
 import { Workspace } from '@core/workspace'
 import { FILE_SCHEME } from '@core/files'
+import { IMPORTABLE } from '@core/importer'
 
 const DEV = !app.isPackaged
 const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
@@ -66,6 +68,32 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   backupNow: () => ws().backups.manual(),
   openDataFolder: async () => {
     await shell.openPath(ws().dataDir)
+  },
+  pickImportFiles: async () => {
+    if (!mainWindow) return []
+    // Tests list the files in RODRIGOTION_IMPORT_FILES instead of using the dialog.
+    const testFiles = process.env.RODRIGOTION_IMPORT_FILES?.split('|').filter(Boolean)
+    const result = testFiles
+      ? { canceled: false, filePaths: testFiles }
+      : await dialog.showOpenDialog(mainWindow, {
+      title: 'Import pages',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Pages (Markdown, HTML, CSV, PDF, Notion .zip)', extensions: IMPORTABLE },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    })
+    if (result.canceled) return []
+    const files = result.filePaths.map((p) => ({ path: basename(p), data: new Uint8Array(readFileSync(p)) }))
+    // Images next to a picked .md/.html file (e.g. Notion's "Page/" folder) are found on disk,
+    // but only inside the folder the file was picked from.
+    const folder = dirname(result.filePaths[0])
+    const extra = (rel: string): Uint8Array | null => {
+      const full = resolvePath(folder, rel)
+      if (!full.startsWith(folder + sep) || !existsSync(full) || !statSync(full).isFile()) return null
+      return new Uint8Array(readFileSync(full))
+    }
+    return ws().prepareImport(files, extra)
   },
   exportPdf: async (pageId, variant) => {
     const page = ws().getPage(pageId)

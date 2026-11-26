@@ -9,6 +9,7 @@ import type {
   EventType,
   HistoryEntry,
   HistoryVersion,
+  ImportedDoc,
   Page,
   PageSummary,
   PageUpdate,
@@ -48,6 +49,8 @@ export interface RodrigotionApi {
    * Prints the window (laid out by the print styles) to a PDF and asks where to
    * save it. Returns the saved path, or null if cancelled.
    */
+  /** Asks which files to import and reads them. Empty if cancelled. */
+  pickImportFiles(): Promise<ImportedDoc[]>
   exportPdf(pageId: string, variant: 'teacher' | 'student'): Promise<string | null>
 }
 
@@ -76,7 +79,8 @@ export const API_METHODS = [
   'listBackups',
   'backupNow',
   'openDataFolder',
-  'exportPdf'
+  'exportPdf',
+  'pickImportFiles'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 
 export type ApiMethod = (typeof API_METHODS)[number]

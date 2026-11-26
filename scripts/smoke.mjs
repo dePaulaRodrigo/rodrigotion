@@ -10,13 +10,35 @@ const dataDir = process.env.RODRIGOTION_DATA_DIR ?? mkdtempSync(join(tmpdir(), '
 const shots = process.env.SHOTS_DIR ?? join(dataDir, 'screenshots')
 mkdirSync(shots, { recursive: true })
 
+// Files to import, shaped like Notion's exports.
+const importDir = join(dataDir, 'import')
+mkdirSync(importDir, { recursive: true })
+const { writeFileSync: write } = await import('node:fs')
+write(join(importDir, 'Food lesson 0123456789abcdef0123456789abcdef.html'), `<html><head><title>Food lesson</title></head><body><article class="page">
+<header><h1 class="page-title">Food lesson</h1><table class="properties"><tr><th>Level</th><td>A2</td></tr></table></header>
+<div class="page-body">
+<p class="block-color-gray_background">Gray paragraph with <mark class="highlight-red">red words</mark>.</p>
+<figure class="block-color-gray_background callout" style="white-space:pre-wrap;display:flex"><div style="font-size:1.5em"><span class="icon">🍕</span></div><div style="width:100%">Callout text</div></figure>
+<ul class="toggle"><li><details open=""><summary>Toggle title</summary><p>Hidden answer</p></details></li></ul>
+<div class="column-list"><div class="column"><p>Left column</p></div><div class="column"><p>Right column</p></div></div>
+</div></article></body></html>`)
+write(join(importDir, 'Travel abcdefabcdefabcdefabcdefabcdefab.md'), '# Travel\n\nLevel: B1\n\n<aside>\n💡 Pack light!\n\n</aside>\n\n- bullet one\n- bullet two\n')
+write(join(importDir, 'Vocabulary.csv'), 'Word,Meaning\nbread,"pão, de forma"\neggs,ovos\n')
 const pdfDir = join(dataDir, 'pdfs')
 mkdirSync(pdfDir, { recursive: true })
 const launch = () =>
   electron.launch({
     // --no-sandbox: test machines (CI, containers) lack the setuid sandbox helper.
     args: ['.', '--no-sandbox', '--disable-gpu'],
-    env: { ...process.env, RODRIGOTION_DATA_DIR: dataDir, RODRIGOTION_PDF_DIR: pdfDir }
+    env: {
+      ...process.env,
+      RODRIGOTION_DATA_DIR: dataDir,
+      RODRIGOTION_PDF_DIR: pdfDir,
+      RODRIGOTION_IMPORT_FILES: ['Food lesson 0123456789abcdef0123456789abcdef.html', 'Travel abcdefabcdefabcdefabcdefabcdefab.md', 'Vocabulary.csv']
+        .map((f) => join(importDir, f))
+        .concat(join(pdfDir, 'teacher.pdf')) // made earlier in this run
+        .join('|')
+    }
   })
 
 // Screenshots are a help, not part of the test: some headless machines can't take them.
@@ -183,6 +205,48 @@ const imageOk = await win.evaluate(async () => {
 })
 console.log('stored image shows:', imageOk)
 if (!imageOk) process.exit(1)
+
+// Import: Notion-style HTML and Markdown, and a CSV.
+await win.locator('.sidebar-action', { hasText: 'Import' }).click()
+await win.getByText('Imported 4 pages').waitFor()
+await win.locator('.tree-title', { hasText: 'Food lesson' }).click()
+await win.locator('.callout', { hasText: 'Callout text' }).waitFor()
+await win.locator('.bn-editor [data-background-color="gray"]', { hasText: 'Gray paragraph' }).first().waitFor()
+await win.locator('.bn-editor [data-style-type="textColor"][data-value="red"]', { hasText: 'red words' }).waitFor()
+await win.locator('.bn-editor', { hasText: 'Hidden answer' }).waitFor()
+await win.locator('.bn-block-column', { hasText: 'Right column' }).waitFor()
+await shot('9-import-html.png')
+await win.locator('.tree-title', { hasText: 'Travel' }).click()
+await win.locator('.callout', { hasText: 'Pack light!' }).waitFor()
+await win.locator('.bn-editor li, .bn-editor [data-content-type="bulletListItem"]', { hasText: 'bullet two' }).first().waitFor()
+await win.locator('.tree-title', { hasText: 'Vocabulary' }).click()
+await win.locator('.bn-editor td, .bn-editor th', { hasText: 'pão, de forma' }).first().waitFor()
+await shot('9-import-csv.png')
+await win.locator('.tree-title', { hasText: /^teacher$/ }).click()
+await win.locator('.bn-editor', { hasText: 'Answer key: ate, drank' }).waitFor()
+await shot('9-import-pdf.png')
+
+// Notion's slash names: /h1, /todo, /red background.
+await win.locator('.bn-editor').click()
+await win.keyboard.press('Control+End')
+await win.keyboard.press('Enter')
+for (const [cmd, text] of [['h1', 'Big heading'], ['todo', 'Buy bread']]) {
+  await win.keyboard.type('/' + cmd)
+  await win.locator('.bn-suggestion-menu-item').first().waitFor()
+  await win.keyboard.press('Enter')
+  await win.keyboard.type(text)
+  await win.keyboard.press('Enter')
+}
+await win.keyboard.press('ArrowUp')
+await win.keyboard.press('End')
+await win.keyboard.press('Enter')
+await win.keyboard.type('Gray words')
+await win.keyboard.type('/gray background')
+await win.locator('.bn-suggestion-menu-item').first().waitFor()
+await win.keyboard.press('Enter')
+await win.locator('.bn-editor h1', { hasText: 'Big heading' }).waitFor()
+await win.locator('.bn-editor [data-content-type="checkListItem"]', { hasText: 'Buy bread' }).waitFor()
+await win.locator('.bn-editor [data-background-color="gray"]', { hasText: 'Gray words' }).first().waitFor()
 
 // Dark theme and the serif font, chosen in settings.
 await win.keyboard.press('Control+,')

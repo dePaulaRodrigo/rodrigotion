@@ -1,0 +1,123 @@
+// Importing pages from files: Markdown, HTML, CSV, PDF, or a Notion export .zip.
+//
+// The core does the file work: unpacks zips, works out titles and which page
+// goes inside which (Notion puts a page's sub-pages in a folder named after it),
+// and copies images and audio into files/, rewriting their links. Turning the
+// text into editor blocks happens in the window, where the editor lives.
+
+import { unzipSync } from 'fflate'
+import { basename, dirname, extname, join, normalize } from 'node:path'
+import type { ImportedDoc } from '@shared/types'
+import type { StoredFile } from './files'
+
+export const IMPORTABLE = ['md', 'markdown', 'html', 'htm', 'csv', 'pdf', 'zip']
+const DOC_KINDS: Record<string, ImportedDoc['kind']> = {
+  md: 'markdown',
+  markdown: 'markdown',
+  html: 'html',
+  htm: 'html',
+  csv: 'csv',
+  pdf: 'pdf'
+}
+const MEDIA = /\.(png|jpe?g|gif|webp|bmp|avif|svg|mp3|m4a|ogg|oga|wav|flac|aac|opus|pdf|docx?|xlsx?|pptx?|txt|zip)$/i
+
+export interface SourceFile {
+  /** Path inside the zip, or the file name for a single file. Uses "/" separators. */
+  path: string
+  data: Uint8Array
+}
+
+/** "Lesson 12 – Food 1f2e3d...(32 hex).md" → "Lesson 12 – Food". */
+export function titleFromFileName(name: string): string {
+  const base = basename(name, extname(name))
+  return base.replace(/\s+[0-9a-f]{32}$/i, '').replace(/\s+[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i, '').trim() || 'Untitled'
+}
+
+/** Opens zips (including a zip inside a zip, as Notion sometimes does) into a flat file list. */
+export function expandZips(files: SourceFile[], depth = 0): SourceFile[] {
+  const out: SourceFile[] = []
+  for (const f of files) {
+    if (/\.zip$/i.test(f.path) && depth < 2) {
+      const entries = unzipSync(f.data)
+      const inner = Object.entries(entries)
+        .filter(([p]) => !p.endsWith('/') && !p.startsWith('__MACOSX/'))
+        .map(([p, data]) => ({ path: p, data }))
+      out.push(...expandZips(inner, depth + 1))
+    } else out.push(f)
+  }
+  return out
+}
+
+/**
+ * Turns a set of files into documents to import, with images stored and
+ * sub-pages pointing at their parent.
+ *
+ * `extra` finds files outside `files` (for a single .md picked from disk, the
+ * images next to it); `store` copies a file into the app.
+ */
+export function prepareImport(
+  files: SourceFile[],
+  store: (name: string, data: Uint8Array) => StoredFile,
+  extra: (path: string) => Uint8Array | null = () => null
+): ImportedDoc[] {
+  const all = expandZips(files)
+  const byPath = new Map(all.map((f) => [normalize(f.path).replace(/\\/g, '/'), f]))
+  const docs = all.filter((f) => DOC_KINDS[extname(f.path).slice(1).toLowerCase()])
+
+  // A document "A/B.md" goes inside "A.md" (Notion's layout for sub-pages).
+  const keyOf = (p: string): string => p.slice(0, p.length - extname(p).length)
+  const keys = new Set(docs.map((d) => keyOf(d.path)))
+  const stored = new Map<string, string>()
+
+  const resolveMedia = (docPath: string, link: string): string | null => {
+    if (/^(https?:|data:|mailto:|#|rodrigotion-file:)/i.test(link)) return null
+    let rel: string
+    try {
+      rel = decodeURIComponent(link.split(/[?#]/)[0])
+    } catch {
+      rel = link
+    }
+    if (!MEDIA.test(rel)) return null
+    const path = normalize(join(dirname(docPath), rel)).replace(/\\/g, '/')
+    if (stored.has(path)) return stored.get(path)!
+    const data = byPath.get(path)?.data ?? extra(path)
+    if (!data || data.byteLength === 0) return null
+    try {
+      const url = store(basename(path), data).url
+      stored.set(path, url)
+      return url
+    } catch {
+      return null // e.g. a video file: keep the original link
+    }
+  }
+
+  return docs
+    .map((d): ImportedDoc => {
+      const kind = DOC_KINDS[extname(d.path).slice(1).toLowerCase()]
+      const parent = dirname(d.path)
+      const doc: ImportedDoc = {
+        key: keyOf(d.path),
+        parentKey: parent !== '.' && keys.has(parent) ? parent : null,
+        title: titleFromFileName(d.path),
+        kind
+      }
+      if (kind === 'pdf') doc.data = d.data
+      else {
+        let text = new TextDecoder().decode(d.data).replace(/^﻿/, '')
+        if (kind === 'html') {
+          text = text.replace(/(src|href)=("([^"]*)"|'([^']*)')/gi, (all, attr: string, _q, a?: string, b?: string) => {
+            const url = resolveMedia(d.path, a ?? b ?? '')
+            return url ? `${attr}="${url}"` : all
+          })
+        } else if (kind === 'markdown') {
+          text = text.replace(/(!?\[[^\]]*\]\()(<[^>]+>|[^)\s]+)((?:\s+"[^"]*")?\))/g, (all, open: string, link: string, close: string) => {
+            const url = resolveMedia(d.path, link.replace(/^<|>$/g, ''))
+            return url ? `${open}${url}${close}` : all
+          })
+        }
+        doc.text = text
+      }
+      return doc
+    })
+    .sort((a, b) => a.key.split('/').length - b.key.split('/').length)
+}
