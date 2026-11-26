@@ -15,6 +15,7 @@ import { HistoryPanel } from './components/HistoryPanel'
 import { useAppearance } from './useAppearance'
 import { bridge } from './bridge'
 import { importDocs } from './importer'
+import { ChevronsRight } from './icons'
 
 const SAVE_DELAY = 300
 
@@ -391,7 +392,7 @@ export function App(): React.JSX.Element {
           {sidebarHidden && (
             <div className="topbar">
               <button className="topbar-button" onClick={toggleSidebar}>
-                »
+                <ChevronsRight size={16} strokeWidth={1.6} />
               </button>
             </div>
           )}

@@ -9,6 +9,19 @@ the Claude project.
 
 ## Status
 
+**v0.2.3**
+
+- Line icons (Lucide, the free set closest to Notion's) for the app's buttons
+  and for pages without an emoji; emojis still work on pages
+- Click a block's drag handle (⋮⋮): Turn into, Color, Duplicate, Delete for the
+  whole block
+- \+ and ⋮⋮ sit further from the text, as in Notion; rounded coloured blocks,
+  highlights, images and selected blocks
+- "System" font option
+- Import: id-only file names fall back to the first heading as title; lone
+  YouTube links become players; Notion's `attachment:` videos and images that
+  aren't in the export become a gray note naming the missing file
+
 **v0.2.2**
 
 - Select text, then click on it (or right-click anywhere in the text): a box

@@ -1,18 +1,20 @@
 // Settings: theme (light, dark, follow the system) and the app font.
 
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { Monitor, Moon, Sun } from '../icons'
 import type { Appearance, FontChoice, ThemeChoice } from '@shared/types'
 
-const THEMES: { value: ThemeChoice; label: string; sample: string }[] = [
-  { value: 'system', label: 'Follow Ubuntu / Windows', sample: '🖥️' },
-  { value: 'light', label: 'Light', sample: '☀️' },
-  { value: 'dark', label: 'Dark', sample: '🌙' }
+const THEMES: { value: ThemeChoice; label: string; sample: ReactNode }[] = [
+  { value: 'system', label: 'Follow Ubuntu / Windows', sample: <Monitor size={22} strokeWidth={1.5} /> },
+  { value: 'light', label: 'Light', sample: <Sun size={22} strokeWidth={1.5} /> },
+  { value: 'dark', label: 'Dark', sample: <Moon size={22} strokeWidth={1.5} /> }
 ]
 
 export const FONTS: { value: FontChoice; label: string; family: string }[] = [
   { value: 'roboto', label: 'Roboto', family: "'Roboto Variable', sans-serif" },
   { value: 'lexend', label: 'Lexend', family: "'Lexend Variable', sans-serif" },
-  { value: 'serif', label: 'Serif (like Claude)', family: "'Source Serif 4 Variable', serif" }
+  { value: 'serif', label: 'Serif (like Claude)', family: "'Source Serif 4 Variable', serif" },
+  { value: 'system', label: 'System', family: 'system-ui, sans-serif' }
 ]
 
 interface Props {

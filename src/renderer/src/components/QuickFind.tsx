@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PageSummary, SearchResult } from '@shared/types'
 import { api } from '../api'
 import { ancestry, displayTitle } from '../tree'
+import { PageIcon } from '../icons'
 
 interface Props {
   pages: PageSummary[]
@@ -83,7 +84,7 @@ export function QuickFind({ pages, onOpen, onClose }: Props): React.JSX.Element 
                 onMouseEnter={() => setIndex(i)}
                 onClick={() => choose(r.id)}
               >
-                <span className="find-icon">{r.icon ?? '📄'}</span>
+                <span className="find-icon"><PageIcon icon={r.icon} /></span>
                 <span className="find-main">
                   <span className="find-line">
                     <span className="find-title">{displayTitle(r.title)}</span>

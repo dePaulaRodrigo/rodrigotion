@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import type { TrashItem } from '@shared/types'
 import { api, errorMessage } from '../api'
 import { displayTitle, fold } from '../tree'
+import { PageIcon } from '../icons'
 
 interface Props {
   onClose: () => void
@@ -58,7 +59,7 @@ export function TrashPanel({ onClose, onChanged, onError }: Props): React.JSX.El
           {items !== null && shown.length === 0 && <div className="panel-empty">The trash is empty</div>}
           {shown.map((item) => (
             <div key={item.id} className="trash-row">
-              <span className="trash-icon">{item.icon ?? '📄'}</span>
+              <span className="trash-icon"><PageIcon icon={item.icon} /></span>
               <span className="trash-title">
                 {displayTitle(item.title)}
                 {item.descendantCount > 0 && (

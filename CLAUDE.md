@@ -42,6 +42,8 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    blocks, single-page import (core/importer.ts + renderer/importer.ts).
    v0.2.2: BlockMenu.tsx replaces BlockNote's toolbar (turn into, colours);
    opens on right-click or a click on selected text.
+   v0.2.3: Lucide icons (renderer/icons.tsx), drag handle opens BlockMenu in
+   block mode, System font, import tidying (tidyBlocks).
    Not yet: image page icons and covers, bookmark previews, batch PDF export
    (comes with databases), dates/mentions.
 3. Databases

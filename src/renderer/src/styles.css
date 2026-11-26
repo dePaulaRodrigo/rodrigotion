@@ -47,6 +47,9 @@
 :root[data-font='lexend'] {
   --font: 'Lexend Variable', 'Segoe UI', 'Ubuntu', Arial, sans-serif, var(--emoji);
 }
+:root[data-font='system'] {
+  --font: system-ui, -apple-system, 'Segoe UI', 'Ubuntu', 'Cantarell', sans-serif, var(--emoji);
+}
 :root[data-font='serif'] {
   --font: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif, var(--emoji);
 }
@@ -1556,4 +1559,76 @@ textarea {
 .block-submenu.flip {
   left: auto;
   right: calc(100% + 4px);
+}
+
+/* ---- line icons ---------------------------------------------------------- */
+
+.sidebar-action-icon,
+.menu-icon,
+.block-menu-icon,
+.tree-actions button,
+.section-add,
+.topbar-button,
+.sidebar-footer .settings-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tree-chevron svg {
+  display: block;
+}
+.line-page-icon {
+  color: var(--text-soft);
+  vertical-align: -3px;
+}
+.emoji-icon {
+  line-height: 1;
+}
+.choice-sample svg {
+  color: var(--text-soft);
+}
+
+/* ---- rounded corners, as in Notion --------------------------------------- */
+
+/* Coloured blocks (the gray-background style in the lessons). */
+.editor-wrap .bn-block-content[data-background-color]:not([data-background-color='default']) {
+  border-radius: 4px;
+  padding-inline: 2px;
+}
+/* Highlighted words. */
+.editor-wrap [data-style-type='backgroundColor'] {
+  border-radius: 3px;
+  padding: 0 1px;
+}
+/* Images and videos. */
+.editor-wrap [data-file-block] .bn-visual-media,
+.editor-wrap .embed-frame {
+  border-radius: 6px;
+}
+/* A block chosen from its handle: Notion's soft blue box. */
+.editor-wrap .bn-block-outer.block-picked > .bn-block {
+  background: rgba(35, 131, 226, 0.14);
+  border-radius: 4px;
+}
+/* Tables keep square inner lines but a rounded outside. */
+.editor-wrap [data-content-type='table'] table {
+  border-radius: 4px;
+}
+input,
+textarea,
+.panel-search {
+  border-radius: 6px;
+}
+
+/* ---- + and drag handle further from the text, as in Notion ---------------- */
+
+.bn-side-menu {
+  transform: translateX(-24px);
+}
+.bn-side-menu .bn-button,
+.bn-side-menu button {
+  border-radius: 4px;
+}
+.block-menu-item.danger:hover {
+  color: var(--danger);
 }

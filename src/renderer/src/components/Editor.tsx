@@ -94,8 +94,10 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   }, [])
 
   // ---- the block box (formatting, turn into, colours) ----------------------
+  // While the box acts on a whole block, that block gets Notion's blue highlight.
+  const pickedId = useRef<string | null>(null)
   // Opens on right-click, or on a click on text that is already selected.
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; blockId?: string } | null>(null)
   const wrapper = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -129,15 +131,42 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         setMenu({ x: r.left, y: r.bottom + 4 })
       }
     }
+    // A click on a block's drag handle (⋮⋮) opens the box for that whole block,
+    // instead of BlockNote's own small menu. Dragging still moves the block.
+    const onHandleClick = (e: MouseEvent): void => {
+      const handle = (e.target as HTMLElement).closest('.bn-side-menu [draggable="true"]')
+      if (!handle) return
+      e.stopPropagation()
+      e.preventDefault()
+      const r = handle.getBoundingClientRect()
+      const content = root.querySelector('.bn-editor')?.getBoundingClientRect()
+      const x = (content?.left ?? r.right) + 60
+      const blockEl = document
+        .elementsFromPoint(x, r.top + r.height / 2)
+        .map((el) => el.closest('.bn-block-outer[data-id]'))
+        .find(Boolean) as HTMLElement | undefined
+      const id = blockEl?.dataset.id
+      if (id) setMenu({ x: r.left, y: r.bottom, blockId: id })
+    }
+    root.addEventListener('click', onHandleClick, true)
     root.addEventListener('contextmenu', onContext)
     root.addEventListener('mousedown', onDown, true)
     window.addEventListener('keydown', onKey)
     return () => {
+      root.removeEventListener('click', onHandleClick, true)
       root.removeEventListener('contextmenu', onContext)
       root.removeEventListener('mousedown', onDown, true)
       window.removeEventListener('keydown', onKey)
     }
   }, [props.toolbarOn, props.editable])
+
+  useEffect(() => {
+    const root = wrapper.current
+    const id = menu?.blockId ?? null
+    if (pickedId.current) root?.querySelector(`.bn-block-outer[data-id="${pickedId.current}"]`)?.classList.remove('block-picked')
+    if (id) root?.querySelector(`.bn-block-outer[data-id="${id}"]`)?.classList.add('block-picked')
+    pickedId.current = id
+  }, [menu])
 
   return (
     <div className="editor-wrap" ref={wrapper}>
@@ -159,7 +188,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           triggerCharacter="/"
           getItems={async (query) => filterSuggestionItems(slashMenuItems(editor), query)}
         />
-        {menu && <BlockMenu editor={editor} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
+        {menu && <BlockMenu editor={editor} x={menu.x} y={menu.y} blockId={menu.blockId} onClose={() => setMenu(null)} />}
       </BlockNoteView>
     </div>
   )

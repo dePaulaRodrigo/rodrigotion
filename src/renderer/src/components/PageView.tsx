@@ -7,6 +7,9 @@ import { displayTitle } from '../tree'
 import { IconPicker } from './IconPicker'
 import { Menu, type MenuItem } from './Menu'
 import { Editor, type EditorHandle } from './Editor'
+import { ChevronsRight, FileDown, FileUp, History, MoreHorizontal, PageIcon, Plus, Presentation, Star, Trash2 } from '../icons'
+
+const LI = { size: 16, strokeWidth: 1.6 }
 
 interface Props {
   page: Page
@@ -65,7 +68,7 @@ export function PageView(props: Props): React.JSX.Element {
       <div className="topbar">
         {props.sidebarHidden && (
           <button className="topbar-button" title="Show sidebar (Ctrl+\)" onClick={props.onShowSidebar}>
-            »
+            <ChevronsRight {...LI} />
           </button>
         )}
         <nav className="breadcrumbs">
@@ -85,7 +88,7 @@ export function PageView(props: Props): React.JSX.Element {
             title={props.favorite ? 'Remove from favourites' : 'Add to favourites'}
             onClick={() => props.onFavorite(page.id, !props.favorite)}
           >
-            {props.favorite ? '★' : '☆'}
+            <Star {...LI} fill={props.favorite ? 'currentColor' : 'none'} />
           </button>
           <button
             className="topbar-button"
@@ -96,11 +99,11 @@ export function PageView(props: Props): React.JSX.Element {
                 x: r.right - 220,
                 y: r.bottom + 4,
                 items: [
-                  { label: 'Add a sub-page', icon: '+', onClick: () => props.onCreate(page.id) },
-                  { label: 'Import pages into this one…', icon: '⤒', onClick: () => props.onImport(page.id) },
+                  { label: 'Add a sub-page', icon: <Plus {...LI} />, onClick: () => props.onCreate(page.id) },
+                  { label: 'Import pages into this one…', icon: <FileUp {...LI} />, onClick: () => props.onImport(page.id) },
                   {
                     label: 'Page history',
-                    icon: '🕘',
+                    icon: <History {...LI} />,
                     onClick: () => {
                       editorRef.current?.flush()
                       props.onHistory(page.id)
@@ -109,22 +112,22 @@ export function PageView(props: Props): React.JSX.Element {
                   'divider',
                   {
                     label: 'Export PDF for students',
-                    icon: '⤓',
+                    icon: <FileDown {...LI} />,
                     onClick: () => props.onExportPdf('student', () => editorRef.current?.flush())
                   },
                   {
                     label: 'Export PDF with teacher notes',
-                    icon: '⤓',
+                    icon: <FileDown {...LI} />,
                     onClick: () => props.onExportPdf('teacher', () => editorRef.current?.flush())
                   },
-                  { label: 'Present', icon: '▶', hint: 'F5', onClick: props.onPresent },
+                  { label: 'Present', icon: <Presentation {...LI} />, hint: 'F5', onClick: props.onPresent },
                   'divider',
-                  { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => props.onTrash(page.id) }
+                  { label: 'Move to trash', icon: <Trash2 {...LI} />, danger: true, onClick: () => props.onTrash(page.id) }
                 ]
               })
             }}
           >
-            ⋯
+            <MoreHorizontal {...LI} />
           </button>
         </div>
       </div>
@@ -192,7 +195,7 @@ export function PageView(props: Props): React.JSX.Element {
             {props.subPages.length > 0 && <div className="subpages-label">Pages inside</div>}
             {props.subPages.map((p) => (
               <button key={p.id} className="subpage-link" onClick={() => props.onOpen(p.id)}>
-                <span className="subpage-icon">{p.icon ?? '📄'}</span>
+                <span className="subpage-icon"><PageIcon icon={p.icon} /></span>
                 <span className={p.title.trim() ? 'subpage-title' : 'subpage-title untitled'}>
                   {displayTitle(p.title)}
                 </span>

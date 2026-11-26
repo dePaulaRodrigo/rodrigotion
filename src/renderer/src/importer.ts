@@ -8,7 +8,7 @@
 import { BlockNoteEditor } from '@blocknote/core'
 import type { ImportedDoc } from '@shared/types'
 import { api } from './api'
-import { editorOptions, schema } from './blocks'
+import { editorOptions, embedUrl, schema } from './blocks'
 
 type Block = ReturnType<AppEditorType['tryParseHTMLToBlocks']>[number]
 type AppEditorType = typeof schema.BlockNoteEditor
@@ -251,6 +251,57 @@ async function fromPdf(data: Uint8Array): Promise<AnyBlock[]> {
   return blocks
 }
 
+function plainText(content: unknown): string {
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((n: { text?: string; content?: unknown }) => (typeof n.text === 'string' ? n.text : plainText(n.content)))
+    .join('')
+}
+
+const ATTACHMENT = /^\s*attachment:[0-9a-f\s-]+:(.+?)\s*$/i
+
+/**
+ * Tidies what Notion exports leave behind:
+ *  - a line that is only a YouTube/Vimeo link becomes a video player, as it was in Notion;
+ *  - "attachment:<id>:<file>" lines (video files Notion doesn't export usefully)
+ *    become a short gray note saying which file is missing;
+ *  - images whose file wasn't in the export become a note too, instead of a broken image.
+ */
+export function tidyBlocks(blocks: AnyBlock[]): AnyBlock[] {
+  return blocks.map((b) => {
+    const children = Array.isArray(b.children) ? tidyBlocks(b.children) : b.children
+    if (b.type === 'paragraph') {
+      const text = plainText(b.content).trim()
+      if (text && !/\s/.test(text) && embedUrl(text)) return { type: 'embed', props: { url: text } }
+      const att = text.match(ATTACHMENT)
+      if (att) {
+        const name = att[1].replace(/\s+/g, ' ')
+        return {
+          type: 'paragraph',
+          props: { textColor: 'gray' },
+          content: [{ type: 'text', text: `🎬 ${name}: video file not imported. Upload it to YouTube and use /video.`, styles: {} }],
+          children
+        }
+      }
+    }
+    if ((b.type === 'image' || b.type === 'video' || b.type === 'audio' || b.type === 'file') && typeof b.props?.url === 'string') {
+      const url = b.props.url
+      if (/^attachment:/i.test(url) || (!/^(https?:|rodrigotion-file:|data:)/i.test(url) && url !== '')) {
+        const name = (url.match(/:([^:]+)$/)?.[1] ?? url).split('/').pop()
+        const label = [b.props.caption, b.props.name].find((v) => typeof v === 'string' && v && v !== name) as string | undefined
+        const caption = label ? `${label} — ` : ''
+        return {
+          type: 'paragraph',
+          props: { textColor: 'gray' },
+          content: [{ type: 'text', text: `🖼 ${caption}${name}: file not found in the export.`, styles: {} }],
+          children
+        }
+      }
+    }
+    return { ...b, children }
+  })
+}
+
 /** Creates pages for the imported documents. Returns the id of the first page made. */
 export async function importDocs(docs: ImportedDoc[], parentId: string | null): Promise<{ first: string | null; count: number }> {
   const pageIds = new Map<string, string>()
@@ -263,6 +314,12 @@ export async function importDocs(docs: ImportedDoc[], parentId: string | null): 
     else if (doc.kind === 'csv') blocks = fromCsv(doc.text ?? '')
     else if (doc.kind === 'pdf' && doc.data) blocks = await fromPdf(doc.data)
 
+    blocks = tidyBlocks(blocks)
+    // No title in the file or its name: use the first heading.
+    if (!title && (!doc.title || doc.title === 'Untitled')) {
+      const heading = blocks.find((b) => b.type === 'heading')
+      title = heading ? plainText(heading.content).trim() || null : null
+    }
     const parent = (doc.parentKey && pageIds.get(doc.parentKey)) || parentId
     const page = await api.createPage(parent, title || doc.title)
     pageIds.set(doc.key, page.id)

@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { bridge, useBridge } from './bridge'
 import { displayTitle, fold } from './tree'
 import QRCode from 'qrcode'
+import { PageIcon } from './icons'
 
 // ---- callout -------------------------------------------------------------
 
@@ -222,7 +223,7 @@ const PageLink = createReactBlockSpec(
             />
             {matches.map((p) => (
               <button key={p.id} onClick={() => editor.updateBlock(block, { props: { pageId: p.id } })}>
-                <span>{p.icon ?? '📄'}</span> {displayTitle(p.title)}
+                <PageIcon icon={p.icon} /> {displayTitle(p.title)}
               </button>
             ))}
           </div>
@@ -234,7 +235,7 @@ const PageLink = createReactBlockSpec(
           contentEditable={false}
           onClick={() => target && bridge.open(target.id)}
         >
-          <span className="pagelink-icon">{target?.icon ?? '📄'}</span>
+          <span className="pagelink-icon"><PageIcon icon={target?.icon} /></span>
           <span className="pagelink-title">{target ? displayTitle(target.title) : 'Page in the trash or deleted'}</span>
         </button>
       )

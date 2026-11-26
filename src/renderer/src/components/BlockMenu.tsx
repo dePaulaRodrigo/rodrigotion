@@ -3,12 +3,15 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AppEditor } from '../blocks'
+import { ChevronRight, Copy, Palette, Repeat2, Trash2 } from '../icons'
 
 interface Props {
   editor: AppEditor
   x: number
   y: number
   onClose: () => void
+  /** Opened from a block's drag handle: act on this whole block. */
+  blockId?: string
 }
 
 type Partial = { type: string; props?: Record<string, unknown> }
@@ -45,7 +48,11 @@ const COLORS: [string, string][] = [
 ]
 
 /** Blocks the box acts on: every block touched by the selection, or the one with the cursor. */
-function targetBlocks(editor: AppEditor): ReturnType<AppEditor['getTextCursorPosition']>['block'][] {
+function targetBlocks(editor: AppEditor, blockId?: string): ReturnType<AppEditor['getTextCursorPosition']>['block'][] {
+  if (blockId) {
+    const b = editor.getBlock(blockId)
+    if (b) return [b]
+  }
   return editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block]
 }
 
@@ -57,14 +64,14 @@ function hasSelectedText(): boolean {
 /** Mouse-down on a button must not take the selection away from the editor. */
 const keep = (e: React.MouseEvent): void => e.preventDefault()
 
-export function BlockMenu({ editor, x, y, onClose }: Props): React.JSX.Element {
+export function BlockMenu({ editor, x, y, onClose, blockId }: Props): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [sub, setSub] = useState<'turn' | 'color' | null>(null)
   const [linking, setLinking] = useState(false)
   const [url, setUrl] = useState('')
   const [pos, setPos] = useState({ left: x, top: y })
-  const textSelected = useRef(hasSelectedText())
-  const current = targetBlocks(editor)[0]
+  const textSelected = useRef(!blockId && hasSelectedText())
+  const current = targetBlocks(editor, blockId)[0]
   // Near the right edge, sub-menus open to the left.
   const flip = pos.left + 230 + 230 > window.innerWidth
 
@@ -100,7 +107,7 @@ export function BlockMenu({ editor, x, y, onClose }: Props): React.JSX.Element {
   const active = editor.getActiveStyles() as Record<string, unknown>
 
   const turnInto = (to: Partial): void => {
-    for (const b of targetBlocks(editor)) {
+    for (const b of targetBlocks(editor, blockId)) {
       // Keep the block's colours when changing its type.
       const keepProps = Object.fromEntries(
         Object.entries(b.props as Record<string, unknown>).filter(([k]) => k === 'textColor' || k === 'backgroundColor')
@@ -116,14 +123,14 @@ export function BlockMenu({ editor, x, y, onClose }: Props): React.JSX.Element {
       if (value === 'default') editor.removeStyles({ textColor: '' } as never)
       else editor.addStyles({ textColor: value } as never)
     } else {
-      for (const b of targetBlocks(editor)) editor.updateBlock(b, { props: { textColor: value } } as never)
+      for (const b of targetBlocks(editor, blockId)) editor.updateBlock(b, { props: { textColor: value } } as never)
     }
     editor.focus()
     onClose()
   }
 
   const background = (value: string): void => {
-    for (const b of targetBlocks(editor)) editor.updateBlock(b, { props: { backgroundColor: value } } as never)
+    for (const b of targetBlocks(editor, blockId)) editor.updateBlock(b, { props: { backgroundColor: value } } as never)
     editor.focus()
     onClose()
   }
@@ -178,7 +185,7 @@ export function BlockMenu({ editor, x, y, onClose }: Props): React.JSX.Element {
           onMouseEnter={() => setSub('turn')}
           onClick={() => setSub('turn')}
         >
-          <span className="block-menu-icon">↻</span> Turn into <span className="block-menu-arrow">›</span>
+          <span className="block-menu-icon"><Repeat2 size={16} strokeWidth={1.6} /></span> Turn into <span className="block-menu-arrow"><ChevronRight size={14} /></span>
         </button>
         <button
           className={`block-menu-item${sub === 'color' ? ' open' : ''}`}
@@ -186,8 +193,35 @@ export function BlockMenu({ editor, x, y, onClose }: Props): React.JSX.Element {
           onMouseEnter={() => setSub('color')}
           onClick={() => setSub('color')}
         >
-          <span className="block-menu-icon">🎨</span> Color <span className="block-menu-arrow">›</span>
+          <span className="block-menu-icon"><Palette size={16} strokeWidth={1.6} /></span> Color <span className="block-menu-arrow"><ChevronRight size={14} /></span>
         </button>
+        {blockId && (
+          <>
+            <button
+              className="block-menu-item"
+              onMouseDown={keep}
+              onMouseEnter={() => setSub(null)}
+              onClick={() => {
+                const b = editor.getBlock(blockId)
+                if (b) editor.insertBlocks([b as never], b, 'after')
+                onClose()
+              }}
+            >
+              <span className="block-menu-icon"><Copy size={16} strokeWidth={1.6} /></span> Duplicate
+            </button>
+            <button
+              className="block-menu-item danger"
+              onMouseDown={keep}
+              onMouseEnter={() => setSub(null)}
+              onClick={() => {
+                editor.removeBlocks([blockId])
+                onClose()
+              }}
+            >
+              <span className="block-menu-icon"><Trash2 size={16} strokeWidth={1.6} /></span> Delete
+            </button>
+          </>
+        )}
       </div>
 
       {sub === 'turn' && (

@@ -113,8 +113,8 @@ export type EventType =
   | 'settings_change'
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
-/** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font. */
-export type FontChoice = 'roboto' | 'lexend' | 'serif'
+/** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font; system is the computer's own font. */
+export type FontChoice = 'roboto' | 'lexend' | 'serif' | 'system'
 
 export interface Appearance {
   theme: ThemeChoice

@@ -4,6 +4,9 @@ import { useState } from 'react'
 import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
+import { ChevronRight, ChevronsLeft, Download, FileUp, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Star, Trash2 } from '../icons'
+
+const LI = { size: 16, strokeWidth: 1.6 }
 
 export interface SidebarActions {
   open: (id: string) => void
@@ -49,14 +52,14 @@ export function Sidebar(props: Props): React.JSX.Element {
       items: [
         {
           label: page.favorite ? 'Remove from favourites' : 'Add to favourites',
-          icon: page.favorite ? '☆' : '★',
+          icon: <Star {...LI} />,
           onClick: () => actions.favorite(page.id, !page.favorite)
         },
-        { label: 'Rename', icon: '✎', onClick: () => setRenaming(page.id) },
-        { label: 'Add a sub-page', icon: '+', onClick: () => actions.create(page.id) },
-        { label: 'Import pages into this one…', icon: '⤒', onClick: () => actions.importPages(page.id) },
+        { label: 'Rename', icon: <Pencil {...LI} />, onClick: () => setRenaming(page.id) },
+        { label: 'Add a sub-page', icon: <Plus {...LI} />, onClick: () => actions.create(page.id) },
+        { label: 'Import pages into this one…', icon: <FileUp {...LI} />, onClick: () => actions.importPages(page.id) },
         'divider',
-        { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => actions.trash(page.id) }
+        { label: 'Move to trash', icon: <Trash2 {...LI} />, danger: true, onClick: () => actions.trash(page.id) }
       ]
     })
   }
@@ -66,12 +69,12 @@ export function Sidebar(props: Props): React.JSX.Element {
       x,
       y,
       items: [
-        { label: 'Settings', icon: '⚙', hint: 'Ctrl+,', onClick: actions.openSettings },
+        { label: 'Settings', icon: <Settings {...LI} />, hint: 'Ctrl+,', onClick: actions.openSettings },
         'divider',
-        { label: 'Back up now', icon: '⤓', onClick: actions.backupNow },
-        { label: 'Open data folder', icon: '📂', onClick: actions.openDataFolder },
+        { label: 'Back up now', icon: <Download {...LI} />, onClick: actions.backupNow },
+        { label: 'Open data folder', icon: <FolderOpen {...LI} />, onClick: actions.openDataFolder },
         'divider',
-        { label: 'Hide sidebar', icon: '«', hint: 'Ctrl+\\', onClick: actions.hide }
+        { label: 'Hide sidebar', icon: <ChevronsLeft {...LI} />, hint: 'Ctrl+\\', onClick: actions.hide }
       ]
     })
   }
@@ -141,8 +144,8 @@ export function Sidebar(props: Props): React.JSX.Element {
             }}
             aria-label={open ? 'Collapse' : 'Expand'}
           >
-            <span className="tree-icon">{page.icon ?? '📄'}</span>
-            {!inFavorites && <span className={`tree-chevron${open ? ' open' : ''}`}>›</span>}
+            <span className="tree-icon"><PageIcon icon={page.icon} /></span>
+            {!inFavorites && <span className={`tree-chevron${open ? ' open' : ''}`}><ChevronRight size={14} strokeWidth={2} /></span>}
           </button>
           {renaming === page.id ? (
             <input
@@ -174,7 +177,7 @@ export function Sidebar(props: Props): React.JSX.Element {
                 pageMenu(page, r.left, r.bottom + 4)
               }}
             >
-              ⋯
+              <MoreHorizontal {...LI} />
             </button>
             {!inFavorites && (
               <button
@@ -184,7 +187,7 @@ export function Sidebar(props: Props): React.JSX.Element {
                   actions.create(page.id)
                 }}
               >
-                +
+                <Plus {...LI} />
               </button>
             )}
           </span>
@@ -221,15 +224,15 @@ export function Sidebar(props: Props): React.JSX.Element {
       </button>
 
       <button className="sidebar-action" onClick={actions.quickFind}>
-        <span className="sidebar-action-icon">⌕</span> Search
+        <span className="sidebar-action-icon"><Search {...LI} /></span> Search
         <span className="sidebar-hint">Ctrl+P</span>
       </button>
       <button className="sidebar-action" onClick={() => actions.create(null)}>
-        <span className="sidebar-action-icon">＋</span> New page
+        <span className="sidebar-action-icon"><SquarePen {...LI} /></span> New page
         <span className="sidebar-hint">Ctrl+N</span>
       </button>
       <button className="sidebar-action" onClick={() => actions.importPages(null)}>
-        <span className="sidebar-action-icon">⤒</span> Import
+        <span className="sidebar-action-icon"><FileUp {...LI} /></span> Import
         <span className="sidebar-hint">MD · HTML · CSV · PDF · ZIP</span>
       </button>
 
@@ -258,7 +261,7 @@ export function Sidebar(props: Props): React.JSX.Element {
           <div className="sidebar-section">
             Pages
             <button className="section-add" title="New page" onClick={() => actions.create(null)}>
-              +
+              <Plus {...LI} />
             </button>
           </div>
           {topLevel.map((p) => renderItem(p, 0, false))}
@@ -268,10 +271,10 @@ export function Sidebar(props: Props): React.JSX.Element {
 
       <div className="sidebar-footer">
         <button className="sidebar-action" onClick={actions.openTrash}>
-          <span className="sidebar-action-icon">🗑</span> Trash
+          <span className="sidebar-action-icon"><Trash2 {...LI} /></span> Trash
         </button>
         <button className="sidebar-action settings-button" title="Settings (Ctrl+,)" onClick={actions.openSettings}>
-          ⚙
+          <Settings {...LI} />
         </button>
         <div className="version">v{props.version}</div>
       </div>

@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
+
 export interface MenuItem {
   label: string
-  icon?: string
+  icon?: ReactNode
   onClick: () => void
   danger?: boolean
   hint?: string

@@ -394,6 +394,17 @@ describe('import', () => {
     expect(docs[1].text).toMatch(/src="rodrigotion-file:\/\/file\/[0-9a-f]{64}\.png"/)
   })
 
+  it('does not use an id-only file name as the title, and finds attachment: images by name', () => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
+    const md = new TextEncoder().encode('![Dolly Parton 2](attachment:7e926fe6-fa28-4033:Dolly_2.png)')
+    const docs = ws.prepareImport([
+      { path: '6180dfa2-9fc1-403a-8600-56aa11bb22cc.md', data: md },
+      { path: 'Dolly_2.png', data: png }
+    ])
+    expect(docs[0].title).toBe('Untitled')
+    expect(docs[0].text).toMatch(/!\[Dolly Parton 2\]\(rodrigotion-file:\/\/file\/[0-9a-f]{64}\.png\)/)
+  })
+
   it('leaves web links and missing files alone', () => {
     const md = new TextEncoder().encode('[site](https://example.com) ![](missing.png)')
     const [doc] = ws.prepareImport([{ path: 'notes.md', data: md }])

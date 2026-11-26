@@ -237,7 +237,7 @@ export class Workspace {
       next.theme = patch.theme
     }
     if (patch.font !== undefined) {
-      if (!['roboto', 'lexend', 'serif'].includes(patch.font)) throw new Error(`Unknown font: ${patch.font}`)
+      if (!['roboto', 'lexend', 'serif', 'system'].includes(patch.font)) throw new Error(`Unknown font: ${patch.font}`)
       next.font = patch.font
     }
     this.settings = { ...this.settings, appearance: next }

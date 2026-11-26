@@ -30,6 +30,8 @@ export interface SourceFile {
 /** "Lesson 12 – Food 1f2e3d...(32 hex).md" → "Lesson 12 – Food". */
 export function titleFromFileName(name: string): string {
   const base = basename(name, extname(name))
+  // Some exports name files only by an id: no usable title there.
+  if (/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$|^[0-9a-f]{32}$/i.test(base.trim())) return ''
   return base.replace(/\s+[0-9a-f]{32}$/i, '').replace(/\s+[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i, '').trim() || 'Untitled'
 }
 
@@ -69,7 +71,27 @@ export function prepareImport(
   const keys = new Set(docs.map((d) => keyOf(d.path)))
   const stored = new Map<string, string>()
 
+  const byName = new Map<string, SourceFile>()
+  for (const f of all) byName.set(basename(f.path).toLowerCase(), f)
+
   const resolveMedia = (docPath: string, link: string): string | null => {
+    // Notion's newer exports write "attachment:<id>:<file name>"; look the file up by name.
+    const attachment = link.match(/^attachment:[^:]*:(.+)$/)
+    if (attachment) {
+      let name = attachment[1]
+      try {
+        name = decodeURIComponent(name)
+      } catch {
+        /* keep as is */
+      }
+      const f = byName.get(basename(name).toLowerCase())
+      if (!f || !MEDIA.test(f.path)) return null
+      try {
+        return store(basename(f.path), f.data).url
+      } catch {
+        return null
+      }
+    }
     if (/^(https?:|data:|mailto:|#|rodrigotion-file:)/i.test(link)) return null
     let rel: string
     try {
@@ -98,7 +120,7 @@ export function prepareImport(
       const doc: ImportedDoc = {
         key: keyOf(d.path),
         parentKey: parent !== '.' && keys.has(parent) ? parent : null,
-        title: titleFromFileName(d.path),
+        title: titleFromFileName(d.path) || 'Untitled',
         kind
       }
       if (kind === 'pdf') doc.data = d.data

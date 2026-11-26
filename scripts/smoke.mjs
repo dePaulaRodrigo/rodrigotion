@@ -23,6 +23,7 @@ write(join(importDir, 'Food lesson 0123456789abcdef0123456789abcdef.html'), `<ht
 <div class="column-list"><div class="column"><p>Left column</p></div><div class="column"><p>Right column</p></div></div>
 </div></article></body></html>`)
 write(join(importDir, 'Travel abcdefabcdefabcdefabcdefabcdefab.md'), '# Travel\n\nLevel: B1\n\n<aside>\n💡 Pack light!\n\n</aside>\n\n- bullet one\n- bullet two\n')
+write(join(importDir, '6180dfa2-9fc1-403a-8600-56aa11bb22cc.md'), '## Listening — Dolly Parton\n\nhttps://www.youtube.com/watch?v=ahEsjxTCRwM\n\nattachment:7e926fe6-fa28-4033-beed-1de715c34151:Dolly_s_House.mp4\n\n![Dolly Parton 2](attachment:1111:missing.jpg)\n')
 write(join(importDir, 'Vocabulary.csv'), 'Word,Meaning\nbread,"pão, de forma"\neggs,ovos\n')
 const pdfDir = join(dataDir, 'pdfs')
 mkdirSync(pdfDir, { recursive: true })
@@ -36,6 +37,7 @@ const launch = () =>
       RODRIGOTION_PDF_DIR: pdfDir,
       RODRIGOTION_IMPORT_FILES: ['Food lesson 0123456789abcdef0123456789abcdef.html', 'Travel abcdefabcdefabcdefabcdefabcdefab.md', 'Vocabulary.csv']
         .map((f) => join(importDir, f))
+        .concat(join(importDir, '6180dfa2-9fc1-403a-8600-56aa11bb22cc.md'))
         .concat(join(pdfDir, 'teacher.pdf')) // made earlier in this run
         .join('|')
     }
@@ -154,6 +156,14 @@ await win.locator('.bn-editor [data-content-type="bulletListItem"]', { hasText: 
 await win.locator('.block-menu-item', { hasText: 'Turn into' }).hover()
 await win.locator('.block-submenu .block-menu-item', { hasText: /^H2 Heading 2$/ }).click()
 await win.locator('.bn-editor h2', { hasText: 'Warm-up' }).waitFor()
+// The drag handle (⋮⋮) opens the box for the whole block, as in Notion.
+await win.locator('.bn-editor p', { hasText: 'What did you eat' }).hover()
+await win.locator('.bn-side-menu [draggable="true"]').click()
+await win.locator('.block-menu-item', { hasText: 'Duplicate' }).waitFor()
+await shot('2b-handle-menu.png')
+await win.locator('.block-menu-item', { hasText: 'Turn into' }).hover()
+await win.locator('.block-submenu .block-menu-item', { hasText: 'Quote' }).click()
+await win.locator('.bn-editor blockquote', { hasText: 'What did you eat' }).waitFor()
 // Add two pages inside it.
 await win.getByText('+ Add a page inside').click()
 await newPage()
@@ -222,7 +232,12 @@ if (!imageOk) process.exit(1)
 
 // Import: Notion-style HTML and Markdown, and a CSV.
 await win.locator('.sidebar-action', { hasText: 'Import' }).click()
-await win.getByText('Imported 4 pages').waitFor()
+await win.getByText('Imported 5 pages').waitFor()
+await win.locator('.tree-title', { hasText: 'Listening — Dolly Parton' }).click()
+await win.locator('.embed-frame iframe').waitFor()
+await win.locator('.bn-editor', { hasText: 'Dolly_s_House.mp4: video file not imported' }).waitFor()
+await win.locator('.bn-editor', { hasText: 'Dolly Parton 2 — missing.jpg: file not found' }).waitFor()
+await shot('9-import-notion-md.png')
 await win.locator('.tree-title', { hasText: 'Food lesson' }).click()
 await win.locator('.callout', { hasText: 'Callout text' }).waitFor()
 await win.locator('.bn-editor [data-background-color="gray"]', { hasText: 'Gray paragraph' }).first().waitFor()
@@ -241,7 +256,7 @@ await win.locator('.bn-editor', { hasText: 'Answer key: ate, drank' }).waitFor()
 await shot('9-import-pdf.png')
 
 // Notion's slash names: /h1, /todo, /red background.
-await win.locator('.bn-editor').click()
+await win.locator('.bn-editor p', { hasText: 'Answer key' }).first().click()
 await win.keyboard.press('Control+End')
 await win.keyboard.press('Enter')
 for (const [cmd, text] of [['h1', 'Big heading'], ['todo', 'Buy bread']]) {
