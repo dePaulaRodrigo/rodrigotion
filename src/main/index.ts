@@ -227,7 +227,7 @@ function createWindow(): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      spellcheck: true
+      spellcheck: false // no red underlines
     }
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())

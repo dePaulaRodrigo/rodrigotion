@@ -9,6 +9,15 @@ the Claude project.
 
 ## Status
 
+**v0.4.4**
+
+- **Hide the sidebar**: hover the sidebar and click « next to the name (or
+  Ctrl+\). The » in the top bar brings it back
+- **Write while presenting**: F5 still hides the sidebar and controls, but
+  the page can now be edited
+- **No spelling underlines** anywhere in the app
+- The "+ Add a page inside" link under pages is gone — use /page
+
 **v0.4.3**
 
 - **Zoom**: Ctrl + / Ctrl − (Ctrl 0 for 100%), Ctrl + mouse wheel, or the

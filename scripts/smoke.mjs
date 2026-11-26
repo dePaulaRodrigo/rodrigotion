@@ -111,14 +111,21 @@ await win.locator('.callout', { hasText: 'past simple' }).waitFor()
 await win.locator('.teacher-note', { hasText: 'Answer key' }).waitFor()
 await shot('2c-blocks.png')
 
-// Presentation mode: F5 makes the page read-only, F5 again brings everything back.
+// Presentation mode: F5 hides the sidebar but the page can still be written in; F5 again brings everything back.
 await win.keyboard.press('F5')
 await win.locator('.present-exit').waitFor()
-if (await win.locator('.bn-editor[contenteditable="true"]').count()) throw new Error('editable while presenting')
+if (await win.locator('.sidebar').count()) throw new Error('sidebar shown while presenting')
+if (!(await win.locator('.bn-editor[contenteditable="true"]').count())) throw new Error('not editable while presenting')
 if (await win.locator('.teacher-note').isVisible()) throw new Error('teacher note shown while presenting')
 await shot('2e-present.png')
 await win.keyboard.press('F5')
 await win.locator('.bn-editor[contenteditable="true"]').waitFor()
+// The « button hides the sidebar; » in the top bar brings it back.
+await win.locator('.sidebar').hover()
+await win.locator('.sidebar-hide').click()
+await win.locator('.topbar-button[title^="Show sidebar"]').click()
+await win.locator('.sidebar').waitFor()
+if (await win.evaluate(() => document.documentElement.spellcheck)) throw new Error('spellcheck on')
 
 // PDFs: the student one leaves out the teacher-only block.
 for (const variant of ['student', 'teacher']) {
@@ -180,12 +187,17 @@ await win.locator('.block-menu-item', { hasText: 'Turn into' }).hover()
 await win.locator('.block-submenu .block-menu-item', { hasText: 'Quote' }).click()
 await win.locator('.bn-editor blockquote', { hasText: 'What did you eat' }).waitFor()
 // Add two pages inside it.
-await win.getByText('+ Add a page inside').click()
+const addInside = async (title) => {
+  const row = win.locator('.sidebar .tree-row', { hasText: title }).first()
+  await row.hover()
+  await row.locator('button[title="Add a page inside"]').click()
+}
+await addInside('Conversation Classes')
 await newPage()
 await win.locator('.page-title').fill('Food & Cooking')
 await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
 await onPage('Conversation Classes')
-await win.getByText('+ Add a page inside').click()
+await addInside('Conversation Classes')
 await newPage()
 await win.locator('.page-title').fill('Travelling')
 await win.waitForTimeout(500)

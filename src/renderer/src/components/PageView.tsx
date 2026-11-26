@@ -224,9 +224,8 @@ export function PageView(props: Props): React.JSX.Element {
               className="page-title"
               rows={1}
               placeholder="Untitled"
-              readOnly={props.presenting}
               value={title}
-              spellCheck
+              spellCheck={false}
               onChange={(e) => {
                 const value = e.target.value.replace(/[\r\n]+/g, ' ')
                 setTitle(value)
@@ -253,7 +252,7 @@ export function PageView(props: Props): React.JSX.Element {
               initialContent={page.content}
               theme={props.theme}
               toolbarOn={props.toolbarOn}
-              editable={!props.presenting}
+              editable
               onError={props.onError}
             />
           )}
@@ -268,9 +267,6 @@ export function PageView(props: Props): React.JSX.Element {
                 </span>
               </button>
             ))}
-            <button className="ghost-button add-subpage" onClick={() => props.onCreate(page.id)}>
-              + Add a page inside
-            </button>
           </div>)}
         </div>
       </div>

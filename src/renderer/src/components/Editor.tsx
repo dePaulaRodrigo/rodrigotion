@@ -29,7 +29,6 @@ interface Props {
   initialContent: string | null
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
-  /** false in presentation mode: nothing can move while teaching. */
   editable: boolean
   onError: (message: string) => void
 }

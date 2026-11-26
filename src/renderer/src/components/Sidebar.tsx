@@ -217,17 +217,22 @@ export function Sidebar(props: Props): React.JSX.Element {
 
   return (
     <aside className="sidebar">
-      <button
-        className="workspace-switcher"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          workspaceMenu(r.left + 8, r.bottom + 4)
-        }}
-      >
-        <span className="workspace-logo">R</span>
-        <span className="workspace-name">Rodrigotion</span>
-        {props.dev && <span className="dev-badge">dev</span>}
-      </button>
+      <div className="sidebar-top">
+        <button
+          className="workspace-switcher"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            workspaceMenu(r.left + 8, r.bottom + 4)
+          }}
+        >
+          <span className="workspace-logo">R</span>
+          <span className="workspace-name">Rodrigotion</span>
+          {props.dev && <span className="dev-badge">dev</span>}
+        </button>
+        <button className="sidebar-hide" title="Hide sidebar (Ctrl+\)" aria-label="Hide sidebar" onClick={actions.hide}>
+          <ChevronsLeft {...LI} />
+        </button>
+      </div>
 
       <button className="sidebar-action" onClick={actions.quickFind}>
         <span className="sidebar-action-icon"><Search {...LI} /></span> Search
