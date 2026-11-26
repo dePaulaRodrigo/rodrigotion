@@ -21,7 +21,7 @@ export interface EditorHandle {
   /** Puts the cursor at the start of the page body. */
   focusStart: () => void
   /** Saves now if there are unsaved changes. */
-  flush: () => void
+  flush: () => Promise<void>
 }
 
 interface Props {
@@ -74,17 +74,17 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   const dirty = useRef(false)
   const dirtySince = useRef(0)
 
-  const save = useRef(() => {})
+  const save = useRef((): Promise<void> => Promise.resolve())
   save.current = () => {
     if (timer.current) clearTimeout(timer.current)
     timer.current = null
-    if (!dirty.current) return
+    if (!dirty.current) return Promise.resolve()
     dirty.current = false
-    api.savePageContent(pageId, JSON.stringify(editor.document)).catch((e) => onError(errorMessage(e)))
+    return api.savePageContent(pageId, JSON.stringify(editor.document)).catch((e) => onError(errorMessage(e)))
   }
 
   useEffect(() => {
-    const flush = (): void => save.current()
+    const flush = (): void => void save.current()
     window.addEventListener('beforeunload', flush)
     return () => {
       window.removeEventListener('beforeunload', flush)
@@ -180,8 +180,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           if (!dirty.current) dirtySince.current = Date.now()
           dirty.current = true
           if (timer.current) clearTimeout(timer.current)
-          if (Date.now() - dirtySince.current > SAVE_AT_LEAST_EVERY) save.current()
-          else timer.current = setTimeout(() => save.current(), SAVE_DELAY)
+          if (Date.now() - dirtySince.current > SAVE_AT_LEAST_EVERY) void save.current()
+          else timer.current = setTimeout(() => void save.current(), SAVE_DELAY)
         }}
       >
         <SuggestionMenuController

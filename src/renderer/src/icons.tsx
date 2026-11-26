@@ -5,11 +5,13 @@
 import { FileText } from 'lucide-react'
 
 export {
+  Check,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Clock,
   Copy,
+  Eye,
   Download,
   FileDown,
   FileText,
@@ -25,6 +27,7 @@ export {
   Presentation,
   Repeat2,
   Search,
+  Sparkles,
   Settings,
   SquarePen,
   Star,

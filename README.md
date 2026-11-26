@@ -9,6 +9,20 @@ the Claude project.
 
 ## Status
 
+**v0.4.0 — Claude connector** (first part of phase 5, built before the rest of phase 4)
+
+- Claude (the desktop app, and chats linked to this computer) can list,
+  search and read pages and databases, write pages, make precise edits to
+  blocks, and add or update database rows
+- Each page is **read-only for Claude** or **Claude can edit**, set in the
+  page's ⋯ menu; pages inside follow the page above. Default: read-only.
+  The top bar shows which applies
+- Every change Claude makes is recorded in the page history (undo in one step)
+  and in Settings → Claude → "What Claude did lately", refusals included
+- Settings → Claude: turn it off, change the default, and "Add to Claude
+  desktop" (one click, keeps your other Claude settings)
+- If Rodrigotion is closed when Claude needs it, it opens by itself
+
 **v0.3.1** (start of phase 4)
 
 - Notion import links databases to each other: a relation column in one
@@ -92,6 +106,15 @@ the Claude project.
 
 Next: phase 4, importing the whole Notion workspace.
 
+## Connecting Claude
+
+1. Install the new version and open it.
+2. Settings (Ctrl+,) → Claude → **Add to Claude desktop**.
+3. Quit Claude desktop completely and open it again. "rodrigotion" appears in
+   its list of connectors.
+4. In Rodrigotion, open the page Claude may work in (e.g. "Claude's Page") and
+   choose ⋯ → **Claude can edit**. Everything else stays read-only.
+
 ## Installing
 
 Installers are on the repository's **Releases** page.
@@ -116,6 +139,8 @@ Rodrigotion/
   files/           images and audio (from phase 2)
   backups/         daily (14 kept) and weekly (13 kept) copies
   settings.json    options; missing ones fall back to defaults
+  claude-connector.json  how Claude's helper finds the running app (private)
+  claude-bridge.cjs      the helper Claude desktop starts
 ```
 
 To restore a backup, close the app and copy the backup folder's contents over

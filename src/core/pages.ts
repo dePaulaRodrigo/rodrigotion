@@ -225,6 +225,13 @@ export class PageStore {
     this.db.prepare('UPDATE pages SET favorite = ? WHERE id = ?').run(favorite ? 1 : 0, id)
   }
 
+  /** What Claude may do with this page (and, through 'inherit', the pages below it). */
+  setClaudeAccess(id: string, access: ClaudeAccess): void {
+    if (!['inherit', 'read', 'write'].includes(access)) throw new Error(`Unknown access: ${access}`)
+    this.requireLive(id)
+    this.db.prepare('UPDATE pages SET claude_access = ? WHERE id = ?').run(access, id)
+  }
+
   /** IDs of every live page below `id`, at any depth. */
   descendants(id: string): string[] {
     const rows = this.db

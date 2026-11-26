@@ -16,6 +16,9 @@ import type {
   SelectOption,
   Appearance,
   BackupInfo,
+  ClaudeAccess,
+  ClaudeActivity,
+  ClaudeStatus,
   EventType,
   HistoryEntry,
   HistoryVersion,
@@ -88,6 +91,27 @@ export interface RodrigotionApi {
   pickFolder(): Promise<string | null>
   /** A database row (or template) with its database, for the page's property list. */
   getRow(pageId: string): Promise<{ database: Database; row: DatabaseRow } | null>
+  // Claude connector
+  /** Sets what Claude may do with a page. */
+  setClaudeAccess(pageId: string, access: ClaudeAccess): Promise<Page>
+  /** What Claude may actually do with a page, after inheritance, and which page decided it. */
+  claudeAccessOf(pageId: string): Promise<{ access: 'read' | 'write'; decidedBy: string | null }>
+  claudeStatus(): Promise<ClaudeStatus>
+  setClaudeSettings(patch: { enabled?: boolean; defaultAccess?: 'read' | 'write' }): Promise<ClaudeStatus>
+  /** Adds Rodrigotion to Claude desktop's settings file. */
+  installInClaude(): Promise<ClaudeStatus>
+  claudeActivity(limit?: number): Promise<ClaudeActivity[]>
+}
+
+/**
+ * Requests from the main process to the window, and news of Claude's changes.
+ * Exposed as window.rodrigotionHost.
+ */
+export interface RodrigotionHost {
+  /** Handles one request; the answer goes back to the main process. */
+  onRequest(handler: (kind: string, payload: unknown) => Promise<unknown>): void
+  /** Claude changed these pages (tree: the page list changed too). */
+  onClaudeChanged(listener: (change: { pageIds: string[]; tree: boolean }) => void): () => void
 }
 
 export const API_METHODS = [
@@ -130,7 +154,13 @@ export const API_METHODS = [
   'exportPdf',
   'pickFolder',
   'getRow',
-  'pickImportFiles'
+  'pickImportFiles',
+  'setClaudeAccess',
+  'claudeAccessOf',
+  'claudeStatus',
+  'setClaudeSettings',
+  'installInClaude',
+  'claudeActivity'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 
 export type ApiMethod = (typeof API_METHODS)[number]

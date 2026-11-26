@@ -2,7 +2,7 @@
 // The block editor replaces the placeholder body in phase 2.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Page, PageSummary } from '@shared/types'
+import type { ClaudeAccess, Page, PageSummary } from '@shared/types'
 import { displayTitle } from '../tree'
 import { IconPicker } from './IconPicker'
 import { Menu, type MenuItem } from './Menu'
@@ -11,7 +11,7 @@ import { DatabaseView } from '../database/DatabaseView'
 import { RowProperties } from '../database/RowProperties'
 import { api } from '../api'
 import { bridge } from '../bridge'
-import { ChevronsRight, FileDown, FileUp, History, MoreHorizontal, PageIcon, Plus, Presentation, Star, Trash2 } from '../icons'
+import { Check, ChevronsRight, Eye, FileDown, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Star, Trash2 } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
 
@@ -32,6 +32,7 @@ interface Props {
   presenting: boolean
   onPresent: () => void
   onImport: (parentId: string) => void
+  onClaudeAccess: (id: string, access: ClaudeAccess) => void
   favorite: boolean
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
@@ -50,6 +51,24 @@ export function PageView(props: Props): React.JSX.Element {
   useEffect(() => {
     if (page.title === '') titleRef.current?.focus()
   }, [page.id])
+
+  // Claude saves what is being typed here before it changes this page.
+  useEffect(() => {
+    bridge.flushEditor = async (ids) => {
+      if (ids.includes(page.id)) await editorRef.current?.flush()
+    }
+    return () => {
+      bridge.flushEditor = async () => {}
+    }
+  }, [page.id])
+
+  // What Claude may do here, after inheritance (shown in the top bar and the ⋯ menu).
+  const [claude, setClaude] = useState<{ access: 'read' | 'write'; decidedBy: string | null } | null>(null)
+  useEffect(() => {
+    api.claudeAccessOf(page.id).then(setClaude, () => setClaude(null))
+  }, [page.id, page.claudeAccess])
+  const decidedByTitle = claude?.decidedBy && claude.decidedBy !== page.id ? displayTitle(props.trail.find((p) => p.id === claude.decidedBy)?.title ?? '') : null
+  const inherited = claude ? (claude.access === 'write' ? 'can edit' : 'read only') + (decidedByTitle ? `, from "${decidedByTitle}"` : ', the default') : '…'
 
   // Renamed from the sidebar while open.
   useEffect(() => setTitle(page.title), [page.title])
@@ -87,6 +106,15 @@ export function PageView(props: Props): React.JSX.Element {
           ))}
         </nav>
         <div className="topbar-right">
+          {claude && !props.presenting && (
+            <span
+              className={`claude-pill ${claude.access}`}
+              title={claude.access === 'write' ? 'Claude can edit this page (⋯ menu to change)' : 'Claude can read this page but not change it (⋯ menu to change)'}
+            >
+              <Sparkles size={13} strokeWidth={1.8} />
+              {claude.access === 'write' ? 'Claude can edit' : 'Claude: read only'}
+            </span>
+          )}
           <button
             className="topbar-button"
             title={props.favorite ? 'Remove from favourites' : 'Add to favourites'}
@@ -125,6 +153,22 @@ export function PageView(props: Props): React.JSX.Element {
                     onClick: () => props.onExportPdf('teacher', () => editorRef.current?.flush())
                   },
                   { label: 'Present', icon: <Presentation {...LI} />, hint: 'F5', onClick: props.onPresent },
+                  'divider',
+                  {
+                    label: 'Claude can edit',
+                    icon: page.claudeAccess === 'write' ? <Check {...LI} /> : <Pencil {...LI} />,
+                    onClick: () => props.onClaudeAccess(page.id, 'write')
+                  },
+                  {
+                    label: 'Claude can only read',
+                    icon: page.claudeAccess === 'read' ? <Check {...LI} /> : <Eye {...LI} />,
+                    onClick: () => props.onClaudeAccess(page.id, 'read')
+                  },
+                  {
+                    label: `Claude: same as above (${page.claudeAccess === 'inherit' ? inherited : 'page above'})`,
+                    icon: page.claudeAccess === 'inherit' ? <Check {...LI} /> : <Sparkles {...LI} />,
+                    onClick: () => props.onClaudeAccess(page.id, 'inherit')
+                  },
                   'divider',
                   { label: 'Move to trash', icon: <Trash2 {...LI} />, danger: true, onClick: () => props.onTrash(page.id) }
                 ]

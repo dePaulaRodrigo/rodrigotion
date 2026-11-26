@@ -11,6 +11,7 @@ import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
 import { Workspace } from '@core/workspace'
 import { FILE_SCHEME } from '@core/files'
 import { IMPORTABLE } from '@core/importer'
+import { Connector } from './connector'
 
 const DEV = !app.isPackaged
 const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
@@ -27,6 +28,7 @@ function dataDir(): string {
 
 let workspace: Workspace | null = null
 let mainWindow: BrowserWindow | null = null
+let connector: Connector | null = null
 const startedAt = Date.now()
 
 function ws(): Workspace {
@@ -114,6 +116,16 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     return r.canceled ? null : (r.filePaths[0] ?? null)
   },
   getRow: (pageId) => ws().getRow(pageId),
+  setClaudeAccess: (pageId, access) => ws().setClaudeAccess(pageId, access),
+  claudeAccessOf: (pageId) => ws().claudeAccessOf(pageId),
+  claudeStatus: () => conn().status(),
+  setClaudeSettings: async (patch) => {
+    ws().setClaudeSettings(patch)
+    if (patch.enabled !== undefined) await conn().setEnabled(patch.enabled)
+    return conn().status()
+  },
+  installInClaude: () => conn().installInClaude(),
+  claudeActivity: (limit) => ws().claudeActivity(Math.min(Math.max(Number(limit) || 100, 1), 1000)),
   exportPdf: async (pageId, variant, folder) => {
     const page = ws().getPage(pageId)
     if (!page || !mainWindow) throw new Error('Page not found.')
@@ -153,6 +165,20 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     ws().logEvent('pdf_export', pageId, { variant, bytes: pdf.length })
     return result.filePath
   }
+}
+
+function conn(): Connector {
+  if (!connector) throw new Error('The Claude connector is not running.')
+  return connector
+}
+
+/** How to start Rodrigotion from outside (the Claude helper uses it when the app is closed). */
+function launchCommand(): { command: string; args: string[] } {
+  // An AppImage runs from a temporary folder; APPIMAGE is the file itself.
+  // RODRIGOTION_LAUNCH_ARGS: extra arguments, for tests only.
+  const extra = process.env.RODRIGOTION_LAUNCH_ARGS?.split(' ').filter(Boolean) ?? []
+  if (process.env.APPIMAGE) return { command: process.env.APPIMAGE, args: extra }
+  return { command: process.execPath, args: [...(DEV ? [app.getAppPath()] : []), ...extra] }
 }
 
 function escapeHtml(text: string): string {
@@ -275,6 +301,16 @@ if (!app.requestSingleInstanceLock()) {
       }
     )
     createWindow()
+    connector = new Connector({
+      ws: () => ws(),
+      window: () => mainWindow,
+      version: app.getVersion(),
+      bridgeSource: app.isPackaged
+        ? join(process.resourcesPath, 'claude-bridge.cjs')
+        : join(app.getAppPath(), 'resources', 'claude-bridge.cjs'),
+      launch: launchCommand()
+    })
+    connector.start().catch((err) => console.error('Claude connector failed to start:', err))
     void runMaintenance()
     setInterval(() => void runMaintenance(), MAINTENANCE_EVERY)
     // A page nobody has typed in for a minute gets its history entry.
@@ -290,6 +326,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
 
   app.on('will-quit', () => {
+    connector?.stop()
+    connector = null
     if (workspace) {
       workspace.logEvent('app_close', null, { ms: Date.now() - startedAt })
       workspace.close()

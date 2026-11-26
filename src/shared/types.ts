@@ -124,6 +124,9 @@ export type EventType =
   | 'database_edit'
   | 'row_create'
   | 'row_edit'
+  | 'claude_tool'
+  | 'claude_access'
+  | 'claude_settings'
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
 /** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font; system is the computer's own font. */
@@ -147,12 +150,44 @@ export interface Settings {
     weeklyKeep: number
   }
   stats: { recording: boolean; rawEventDays: number }
+  /** The Claude connector (phase 5). */
+  claude: {
+    /** When off, the app answers no requests from Claude at all. */
+    enabled: boolean
+    /** Access for pages that (with all the pages above them) are set to 'inherit'. */
+    defaultAccess: 'read' | 'write'
+  }
   pdf: {
     pageSize: 'A4' | 'Letter'
     bodyPt: number
     /** Shown at the top of every PDF page, e.g. your name. Empty = only the lesson title. */
     headerText: string
   }
+}
+
+/** One thing Claude did through the connector, for the activity list. */
+export interface ClaudeActivity {
+  ts: number
+  tool: string
+  pageId: string | null
+  pageTitle: string | null
+  ok: boolean
+  /** Short description, or the error when ok is false. */
+  summary: string
+}
+
+/** What the settings screen shows about the connector. */
+export interface ClaudeStatus {
+  enabled: boolean
+  defaultAccess: 'read' | 'write'
+  /** The connector is listening for Claude. */
+  running: boolean
+  /** The entry to put in Claude desktop's config file. */
+  config: { command: string; args: string[]; env: Record<string, string> }
+  /** Where Claude desktop keeps its config on this computer. */
+  claudeConfigPath: string
+  /** Rodrigotion is already listed in that file. */
+  installed: boolean
 }
 
 export interface BackupInfo {

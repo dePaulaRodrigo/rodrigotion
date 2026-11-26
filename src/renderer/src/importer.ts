@@ -515,3 +515,33 @@ async function linkRelations(pending: PendingRelation[], rowIds: Map<string, str
     }
   }
 }
+
+/**
+ * Markdown written by Claude (through the connector) → editor blocks.
+ * Same Markdown as imports, plus the stand-ins the connector uses when it
+ * shows a page to Claude: <aside>💡 text</aside> for a callout,
+ * <teacher>text</teacher> for a teacher-only note and a line
+ * [Page: Title](page:ID) for a link to another page. A first "# Heading" stays
+ * part of the body (it is not taken as the page title).
+ */
+export function markdownForClaude(md: string): AnyBlock[] {
+  const blocks: AnyBlock[] = []
+  const parts = md.replace(/\r\n/g, '\n').split(/(<aside>[\s\S]*?<\/aside>|<teacher>[\s\S]*?<\/teacher>)/g)
+  for (const part of parts) {
+    if (!part.trim()) continue
+    if (part.startsWith('<aside>')) {
+      blocks.push(...fromHtml(`<aside>${markdownToHtml(part.slice(7, -8).trim())}</aside>`).blocks)
+    } else if (part.startsWith('<teacher>')) {
+      const { content } = inlineOf(markdownToHtml(part.slice(9, -10).trim()))
+      blocks.push({ type: 'teacherNote', content })
+    } else {
+      // Page links on a line of their own become page-link blocks.
+      const pieces = part.split(/^\s*\[Page:[^\]]*\]\(page:([\w-]+)\)\s*$/m)
+      pieces.forEach((piece, i) => {
+        if (i % 2 === 1) blocks.push({ type: 'pageLink', props: { pageId: piece } })
+        else if (piece.trim()) blocks.push(...(editor().tryParseMarkdownToBlocks(piece) as AnyBlock[]))
+      })
+    }
+  }
+  return tidyBlocks(blocks)
+}

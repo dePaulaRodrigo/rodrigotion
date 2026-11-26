@@ -9,6 +9,8 @@ import type {
   Actor,
   Appearance,
   BackupInfo,
+  ClaudeAccess,
+  ClaudeActivity,
   CalculationKind,
   Database,
   DatabaseQuery,
@@ -39,6 +41,7 @@ import { FileStore, type StoredFile } from './files'
 import { History } from './history'
 import { DatabaseStore } from './databases'
 import { prepareImport, type SourceFile } from './importer'
+import { effectiveAccess, type AccessInfo } from './claude/access'
 
 export interface WorkspaceOptions {
   /** Replaceable clock, for tests. */
@@ -318,6 +321,62 @@ export class Workspace {
     const result = change()
     this.history.snapshot(pageId, 'claude', 'claude')
     return result
+  }
+
+  // ---- Claude ------------------------------------------------------------
+
+  /** Sets what Claude may do with a page ('inherit' = same as the page above). */
+  setClaudeAccess(id: string, access: ClaudeAccess): Page {
+    this.pages.setClaudeAccess(id, access)
+    this.events.log('claude_access', id, { access })
+    return this.pages.get(id)!
+  }
+
+  /** What Claude may actually do with a page, after inheritance. */
+  claudeAccessOf(id: string | null): AccessInfo {
+    return effectiveAccess(this.pages, id, this.settings.claude.defaultAccess)
+  }
+
+  setClaudeSettings(patch: Partial<Settings['claude']>): Settings {
+    const next = { ...this.settings.claude }
+    if (patch.enabled !== undefined) next.enabled = !!patch.enabled
+    if (patch.defaultAccess !== undefined) {
+      if (patch.defaultAccess !== 'read' && patch.defaultAccess !== 'write') throw new Error(`Unknown access: ${patch.defaultAccess}`)
+      next.defaultAccess = patch.defaultAccess
+    }
+    this.settings = { ...this.settings, claude: next }
+    saveSettings(join(this.dataDir, 'settings.json'), this.settings)
+    this.events.log('claude_settings', null, { ...next })
+    return this.settings
+  }
+
+  /**
+   * Records one thing Claude did. Kept even while statistics recording is
+   * paused: this is the record of Claude's actions, not a usage statistic.
+   */
+  logClaude(tool: string, pageId: string | null, ok: boolean, summary: string): void {
+    this.db
+      .prepare('INSERT INTO events (ts, type, page_id, actor, data) VALUES (?, ?, ?, ?, ?)')
+      .run(this.now(), 'claude_tool', pageId, 'claude', JSON.stringify({ tool, ok, summary: summary.slice(0, 300) }))
+  }
+
+  /** The most recent things Claude did, newest first. */
+  claudeActivity(limit = 100): ClaudeActivity[] {
+    const rows = this.db
+      .prepare("SELECT ts, page_id, data FROM events WHERE type = 'claude_tool' ORDER BY id DESC LIMIT ?")
+      .all(limit) as { ts: number; page_id: string | null; data: string | null }[]
+    return rows.map((r) => {
+      const d = (r.data ? JSON.parse(r.data) : {}) as { tool?: string; ok?: boolean; summary?: string }
+      const page = r.page_id ? this.pages.get(r.page_id) : null
+      return {
+        ts: r.ts,
+        tool: d.tool ?? '?',
+        pageId: r.page_id,
+        pageTitle: page ? page.title || 'Untitled' : null,
+        ok: d.ok !== false,
+        summary: d.summary ?? ''
+      }
+    })
   }
 
   // ---- settings ----------------------------------------------------------

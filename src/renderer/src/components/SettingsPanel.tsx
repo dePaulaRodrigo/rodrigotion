@@ -1,8 +1,10 @@
-// Settings: theme (light, dark, follow the system) and the app font.
+// Settings: theme (light, dark, follow the system), the app font and Claude.
 
 import { useEffect, type ReactNode } from 'react'
 import { Monitor, Moon, Sun } from '../icons'
 import type { Appearance, FontChoice, ThemeChoice } from '@shared/types'
+import { ClaudeSettings } from './ClaudeSettings'
+import { bridge } from '../bridge'
 
 const THEMES: { value: ThemeChoice; label: string; sample: ReactNode }[] = [
   { value: 'system', label: 'Follow Ubuntu / Windows', sample: <Monitor size={22} strokeWidth={1.5} /> },
@@ -74,6 +76,8 @@ export function SettingsPanel({ appearance, onChange, onClose }: Props): React.J
             closest free match.
           </p>
         </section>
+
+        <ClaudeSettings onError={(m) => bridge.error(m)} />
       </div>
     </div>
   )

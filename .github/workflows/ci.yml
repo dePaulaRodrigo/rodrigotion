@@ -20,7 +20,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Click through the built app
-        run: xvfb-run -a npm run smoke && xvfb-run -a npm run smoke:db
+        run: xvfb-run -a npm run smoke && xvfb-run -a npm run smoke:db && xvfb-run -a npm run smoke:claude
         env:
           SHOTS_DIR: ${{ runner.temp }}/screenshots
       - uses: actions/upload-artifact@v4

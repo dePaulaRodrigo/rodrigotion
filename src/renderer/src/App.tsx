@@ -2,8 +2,8 @@
 // pop-up panels (search, trash). Holds the page list and which page is open.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppInfo, Appearance, Page, PageSummary } from '@shared/types'
-import { api, errorMessage } from './api'
+import type { AppInfo, Appearance, ClaudeAccess, Page, PageSummary } from '@shared/types'
+import { api, errorMessage, host } from './api'
 import { ancestry, childMap } from './tree'
 import { useTimeOnPage } from './useTimeOnPage'
 import { Sidebar, type SidebarActions } from './components/Sidebar'
@@ -14,7 +14,7 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { HistoryPanel } from './components/HistoryPanel'
 import { useAppearance } from './useAppearance'
 import { bridge, useDataVersion } from './bridge'
-import { importDocs } from './importer'
+import { importDocs, markdownForClaude } from './importer'
 import { ChevronsRight } from './icons'
 
 const SAVE_DELAY = 300
@@ -88,9 +88,7 @@ export function App(): React.JSX.Element {
     timer.current = null
     const entries = [...pending.current.entries()]
     pending.current.clear()
-    for (const [id, title] of entries) {
-      api.updatePage(id, { title }).catch((e) => showError(errorMessage(e)))
-    }
+    return Promise.all(entries.map(([id, title]) => api.updatePage(id, { title }).catch((e) => showError(errorMessage(e)))))
   }, [showError])
 
   useEffect(() => {
@@ -385,6 +383,48 @@ export function App(): React.JSX.Element {
     }
   }
 
+  // ---- Claude connector ------------------------------------------------------
+  // Before Claude changes a page, whatever is being typed there is saved; after,
+  // the page list and the open page reload so Claude's change shows at once.
+  const latest = useRef({ flushTitles, currentId })
+  latest.current = { flushTitles, currentId }
+  useEffect(() => {
+    host.onRequest(async (kind, payload) => {
+      if (kind === 'markdownToBlocks') return markdownForClaude(String(payload ?? ''))
+      if (kind === 'flush') {
+        await latest.current.flushTitles()
+        await bridge.flushEditor(Array.isArray(payload) ? (payload as string[]) : [])
+        return null
+      }
+      throw new Error(`Unknown request: ${kind}`)
+    })
+    return host.onClaudeChanged((change) => {
+      void refresh()
+      bridge.dataChanged()
+      const open = latest.current.currentId
+      if (open && change.pageIds.includes(open)) {
+        void api.getPage(open).then((p) => {
+          if (!p || p.trashedAt !== null) {
+            setCurrentId(p?.parentId ?? null)
+            return
+          }
+          setPage(p)
+          setReloadKey((k) => k + 1)
+        })
+      }
+    })
+  }, [refresh])
+
+  const setClaudeAccess = useCallback(
+    (id: string, access: ClaudeAccess) =>
+      void attempt(async () => {
+        const p = await api.setClaudeAccess(id, access)
+        if (page?.id === id) setPage(p)
+        setToast(access === 'write' ? 'Claude can now edit this page and the pages inside it' : access === 'read' ? 'Claude can now only read this page' : 'This page now follows the page above')
+      }),
+    [attempt, page]
+  )
+
   const current = page && pages.find((p) => p.id === page.id)
 
   return (
@@ -439,6 +479,7 @@ export function App(): React.JSX.Element {
           onPresent={togglePresent}
           onExportPdf={(variant, flush) => void exportPdf(variant, flush)}
           onImport={(parentId) => void importPages(parentId)}
+          onClaudeAccess={setClaudeAccess}
           onError={showError}
         />
       ) : (

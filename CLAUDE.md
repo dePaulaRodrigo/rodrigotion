@@ -28,7 +28,9 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 - New settings: add to `Settings` and `DEFAULT_SETTINGS`; old files keep working.
 - Record usage events for new user actions (`EventType` in `src/shared/types.ts`).
 - Before pushing: `npm run typecheck`, `npm test`, `npm run build`,
-  `xvfb-run -a npm run smoke`.
+  `xvfb-run -a npm run smoke`, `smoke:db` and `smoke:claude`.
+- Anything Claude can do goes through ClaudeConnector, which checks access;
+  never add a connector path that writes without requireWrite.
 - Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
 
 ## Phases
@@ -54,4 +56,17 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 4. Notion import — started (v0.3.1): relation columns linked across imported
    databases (renderer/importer.ts linkRelations), emoji icons from HTML.
    Still to do: check against Rodrigo's real export; image icons/covers.
-5. Claude connector (MCP) and stats dashboard
+5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built
+   before finishing phase 4 so Claude can look at imported pages:
+   core/claude/connector.ts (tools; every write: requireWrite → host.beforeWrite
+   → ws.claudeChange → host.afterWrite), access.ts (inherit rule, default from
+   settings.claude), markdown.ts (blocks → Markdown/outline), blockEdit.ts
+   (edit_blocks ops; KNOWN_BLOCK_TYPES must match renderer/blocks.tsx), mcp.ts
+   (JSON-RPC). main/connector.ts: HTTP on 127.0.0.1 with a token, info in
+   <data>/claude-connector.json; asks the window (preload 'main-request') to
+   turn Markdown into blocks (renderer/importer.ts markdownForClaude) and to
+   save the open page first; 'claude-changed' reloads it. resources/
+   claude-bridge.cjs is copied to <data>/ and run by Claude desktop with
+   ELECTRON_RUN_AS_NODE=1; it lists tools while the app is closed and starts
+   the app on a tool call. Tests: tests/claude.test.ts, scripts/smoke-claude.mjs.
+   Still to do: stats dashboard and get_stats tool.

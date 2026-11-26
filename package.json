@@ -1,7 +1,7 @@
 {
   "name": "rodrigotion",
   "productName": "Rodrigotion",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A personal, local-only Notion replacement.",
   "author": "Rodrigo de Paula",
   "license": "UNLICENSED",
@@ -15,7 +15,8 @@
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:db": "node scripts/smoke-db.mjs"
+    "smoke:db": "node scripts/smoke-db.mjs",
+    "smoke:claude": "node scripts/smoke-claude.mjs"
   },
   "devDependencies": {
     "@blocknote/core": "^0.57.0",

@@ -23,6 +23,8 @@ export const bridge = {
   error: (_message: string): void => {},
   /** Set by App: exports several pages as PDFs into one folder. */
   exportPdfs: (_ids: string[], _variant: 'student' | 'teacher'): void => {},
+  /** Set by PageView: saves what is being typed on the open page, if it is one of `ids`. */
+  flushEditor: async (_ids: string[]): Promise<void> => {},
   /** Set by App: creates a page inside `parentId` and returns its id (without opening it). */
   createPage: async (_parentId: string | null): Promise<string | null> => null,
 
