@@ -13,16 +13,25 @@ mkdirSync(shots, { recursive: true })
 const launch = () =>
   electron.launch({
     // --no-sandbox: test machines (CI, containers) lack the setuid sandbox helper.
-    args: ['.', '--no-sandbox'],
+    args: ['.', '--no-sandbox', '--disable-gpu'],
     env: { ...process.env, RODRIGOTION_DATA_DIR: dataDir }
   })
+
+// Screenshots are a help, not part of the test: some headless machines can't take them.
+const shot = async (name) => {
+  try {
+    await win.screenshot({ path: join(shots, name) })
+  } catch (e) {
+    console.warn(`screenshot ${name} skipped: ${e.message.split('\n')[0]}`)
+  }
+}
 
 let app = await launch()
 let win = await app.firstWindow()
 win.on('pageerror', (e) => console.error('page error:', e.message))
 await win.setViewportSize({ width: 1280, height: 800 })
 await win.getByText('Your workspace is empty.').waitFor()
-await win.screenshot({ path: join(shots, '1-empty.png') })
+await shot('1-empty.png')
 
 // Waits until the newly created, empty page is the one on screen.
 const newPage = () => win.waitForFunction(() => document.querySelector('.page-title')?.value === '')
@@ -43,14 +52,14 @@ await win.getByText('+ Add a page inside').click()
 await newPage()
 await win.locator('.page-title').fill('Travelling')
 await win.waitForTimeout(500)
-await win.screenshot({ path: join(shots, '2-nested.png') })
+await shot('2-nested.png')
 
 // Trash one and look at the trash.
 await win.locator('.topbar-button[title="More"]').click()
 await win.getByText('Move to trash').click()
 await win.locator('.sidebar-footer .sidebar-action').click()
 await win.locator('.trash-row', { hasText: 'Travelling' }).waitFor()
-await win.screenshot({ path: join(shots, '3-trash.png') })
+await shot('3-trash.png')
 await win.keyboard.press('Escape')
 
 // Start typing a title, then kill the app without letting it close properly.
@@ -73,13 +82,13 @@ const title = await win.locator('.page-title').inputValue()
 console.log('title after force-kill:', JSON.stringify(title))
 await win.keyboard.press('Control+p')
 await win.locator('.panel-search').fill('cook')
-await win.screenshot({ path: join(shots, '5-search.png') })
+await shot('5-search.png')
 await win.keyboard.press('Escape')
 await win.getByText('☺ Add icon').click({ force: true })
-await win.screenshot({ path: join(shots, '6-icon-picker.png') })
+await shot('6-icon-picker.png')
 await win.locator('.icon-cell', { hasText: '🍳' }).click()
 await win.locator('.page-icon', { hasText: '🍳' }).waitFor({ timeout: 5000 })
-await win.screenshot({ path: join(shots, '4-after-restart.png') })
+await shot('4-after-restart.png')
 await app.close()
 console.log('screenshots in', shots)
 if (title !== 'Food & Cooking (edited)' || parent !== 'Conversation Classes') process.exit(1)
