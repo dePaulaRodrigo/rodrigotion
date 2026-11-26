@@ -1177,3 +1177,177 @@ textarea {
   opacity: 0.5;
   cursor: default;
 }
+
+/* ---- presentation mode (F5) ------------------------------------------- */
+
+.app.presenting .topbar,
+.app.presenting .subpages,
+.app.presenting .page-header-controls,
+.app.presenting .bn-side-menu,
+.app.presenting .embed-meta,
+.app.presenting .callout-icon-wrap button {
+  pointer-events: none;
+}
+.app.presenting .topbar,
+.app.presenting .subpages,
+.app.presenting .page-header-controls,
+.app.presenting .bn-side-menu,
+.app.presenting .embed-meta {
+  visibility: hidden;
+}
+.app.presenting .page {
+  max-width: 1100px;
+  padding-top: 40px;
+}
+.app.presenting .page-title {
+  font-size: 52px;
+}
+.app.presenting .editor-wrap .bn-editor {
+  font-size: 24px;
+}
+.app.presenting ::selection {
+  background: #ffd400;
+  color: #000;
+}
+.present-exit {
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  z-index: 30;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+  opacity: 0.4;
+}
+.present-exit:hover {
+  opacity: 1;
+  background: var(--hover);
+}
+
+/* ---- printing (PDF export) ------------------------------------------- */
+
+.embed-print {
+  display: none;
+}
+
+@media print {
+  html,
+  body,
+  #root,
+  .app,
+  .page-area,
+  .page-scroll {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #fff !important;
+  }
+  .sidebar,
+  .topbar,
+  .subpages,
+  .page-header-controls,
+  .present-exit,
+  .bn-side-menu,
+  .toast,
+  .overlay,
+  .menu,
+  .context-toolbar,
+  .embed-frame,
+  .embed-meta,
+  .embed-input,
+  .bn-trailing-block,
+  .callout-icons {
+    display: none !important;
+  }
+  .page {
+    max-width: none;
+    padding: 0;
+  }
+  .page-icon {
+    font-size: 36pt;
+  }
+  .page-title {
+    font-size: 24pt;
+  }
+  .editor-wrap {
+    margin: 0;
+  }
+  .editor-wrap .bn-editor {
+    padding-inline: 0;
+    font-size: 11pt;
+  }
+  /* Keep things together across page breaks. */
+  .bn-block-content,
+  tr,
+  img,
+  .callout,
+  .embed-print {
+    break-inside: avoid;
+  }
+  .bn-block-content[data-content-type='heading'] {
+    break-after: avoid;
+  }
+  /* Paper can't collapse: toggles print open. */
+  .bn-toggle-frame > .bn-toggle-slot > .bn-block-group {
+    display: block !important;
+  }
+  /* Videos: thumbnail, link and QR code. */
+  .embed-print {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    width: 100%;
+  }
+  .embed-print-thumb {
+    width: 160px;
+    border-radius: 4px;
+  }
+  .embed-print-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 9pt;
+    word-break: break-all;
+  }
+  .embed-print-label {
+    font-weight: 600;
+    font-size: 11pt;
+    margin-bottom: 4px;
+  }
+  .embed-print-qr {
+    width: 72px;
+    height: 72px;
+  }
+  /* Audio: a label instead of a player. */
+  [data-content-type='audio'] audio {
+    display: none;
+  }
+  [data-content-type='audio'] .bn-file-block-content-wrapper::before {
+    content: '🎧 Audio (listen in class or in the file sent with this lesson)';
+    font-size: 10pt;
+    color: #555;
+  }
+  /* Student version: teacher-only blocks and everything nested in them disappear. */
+  :root[data-print='student'] .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='teacherNote']),
+  :root[data-print='student'] .bn-block-outer:has(> .bn-block > .react-renderer > .bn-block-content[data-content-type='teacherNote']) {
+    display: none !important;
+  }
+  .teacher-note {
+    background: #fdf3e8 !important;
+  }
+  /* No "type / for commands" hints on paper. */
+  .bn-editor .bn-block-content::after,
+  .bn-editor .bn-block-content::before,
+  .bn-editor [data-placeholder]::before,
+  .bn-editor [data-placeholder]::after {
+    content: none !important;
+  }
+}
+
+/* Students see the screen while presenting: teacher-only blocks stay hidden. */
+.app.presenting .bn-block-outer:has(> .bn-block > .react-renderer > .bn-block-content[data-content-type='teacherNote']) {
+  display: none;
+}

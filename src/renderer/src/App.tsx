@@ -105,6 +105,50 @@ export function App(): React.JSX.Element {
     [flushTitles]
   )
 
+  const [presenting, setPresenting] = useState(false)
+
+  const togglePresent = useCallback(() => {
+    setPresenting((p) => {
+      if (!p) void api.logEvent('presentation', currentId)
+      return !p
+    })
+  }, [currentId])
+
+  const exportPdf = useCallback(
+    async (variant: 'teacher' | 'student', flushEditor: () => void) => {
+      if (!page) return
+      flushTitles()
+      flushEditor()
+      const root = document.documentElement
+      const theme = root.dataset.theme
+      // Paper is always light; the print styles read data-print to drop teacher notes.
+      root.dataset.theme = 'light'
+      root.dataset.print = variant
+      try {
+        // Let images (thumbnails, QR codes) finish loading before printing.
+        // (at most 3 seconds: offline, a YouTube thumbnail never arrives).
+        const pending = [...document.images]
+          .filter((i) => !i.complete)
+          .map(
+            (i) =>
+              new Promise<void>((resolve) => {
+                i.addEventListener('load', () => resolve(), { once: true })
+                i.addEventListener('error', () => resolve(), { once: true })
+              })
+          )
+        await Promise.race([Promise.all(pending), new Promise((r) => setTimeout(r, 3000))])
+        const path = await api.exportPdf(page.id, variant)
+        if (path) setToast(`PDF saved: ${path}`)
+      } catch (e) {
+        showError(errorMessage(e))
+      } finally {
+        root.dataset.theme = theme
+        delete root.dataset.print
+      }
+    },
+    [page, flushTitles, showError]
+  )
+
   // ---- opening pages ------------------------------------------------------
   useEffect(() => {
     store('lastPage', currentId)
@@ -228,6 +272,11 @@ export function App(): React.JSX.Element {
   // ---- keyboard shortcuts -------------------------------------------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'F5') {
+        e.preventDefault()
+        togglePresent()
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
       if (key === 'n' && !e.shiftKey) {
@@ -246,13 +295,13 @@ export function App(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [create, toggleSidebar])
+  }, [create, toggleSidebar, togglePresent])
 
   const current = page && pages.find((p) => p.id === page.id)
 
   return (
-    <div className="app">
-      {!sidebarHidden && (
+    <div className={`app${presenting ? ' presenting' : ''}`}>
+      {!sidebarHidden && !presenting && (
         <Sidebar
           pages={pages}
           tree={children}
@@ -294,6 +343,9 @@ export function App(): React.JSX.Element {
           }}
           theme={theme}
           toolbarOn={toolbarOn}
+          presenting={presenting}
+          onPresent={togglePresent}
+          onExportPdf={(variant, flush) => void exportPdf(variant, flush)}
           onError={showError}
         />
       ) : (

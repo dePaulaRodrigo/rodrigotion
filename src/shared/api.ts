@@ -44,6 +44,11 @@ export interface RodrigotionApi {
   listBackups(): Promise<BackupInfo[]>
   backupNow(): Promise<BackupInfo>
   openDataFolder(): Promise<void>
+  /**
+   * Prints the window (laid out by the print styles) to a PDF and asks where to
+   * save it. Returns the saved path, or null if cancelled.
+   */
+  exportPdf(pageId: string, variant: 'teacher' | 'student'): Promise<string | null>
 }
 
 export const API_METHODS = [
@@ -70,7 +75,8 @@ export const API_METHODS = [
   'setAppearance',
   'listBackups',
   'backupNow',
-  'openDataFolder'
+  'openDataFolder',
+  'exportPdf'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 
 export type ApiMethod = (typeof API_METHODS)[number]

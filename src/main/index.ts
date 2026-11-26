@@ -3,6 +3,7 @@
 
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
+import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
@@ -65,7 +66,43 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   backupNow: () => ws().backups.manual(),
   openDataFolder: async () => {
     await shell.openPath(ws().dataDir)
+  },
+  exportPdf: async (pageId, variant) => {
+    const page = ws().getPage(pageId)
+    if (!page || !mainWindow) throw new Error('Page not found.')
+    const pdfSettings = ws().settings.pdf
+    const title = page.title.trim() || 'Untitled'
+    const version = new Date(page.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    const small = 'font-family: sans-serif; font-size: 8px; color: #888; width: 100%; padding: 0 15mm;'
+    const pdf = await mainWindow.webContents.printToPDF({
+      pageSize: pdfSettings.pageSize,
+      printBackground: true,
+      margins: { top: 0.75, bottom: 0.75, left: 0.6, right: 0.6 },
+      displayHeaderFooter: true,
+      headerTemplate: `<div style="${small} display:flex; justify-content:space-between;"><span>${escapeHtml(pdfSettings.headerText)}</span><span>${escapeHtml(title)}${variant === 'teacher' ? ' · teacher' : ''}</span></div>`,
+      footerTemplate: `<div style="${small} display:flex; justify-content:space-between;"><span>Version of ${version}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`
+    })
+    // Tests set RODRIGOTION_PDF_DIR to save without the dialog.
+    if (process.env.RODRIGOTION_PDF_DIR) {
+      const out = join(process.env.RODRIGOTION_PDF_DIR, `${variant}.pdf`)
+      writeFileSync(out, pdf)
+      return out
+    }
+    const safe = title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120)
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save PDF',
+      defaultPath: join(app.getPath('documents'), `${safe}${variant === 'teacher' ? ' (teacher)' : ''}.pdf`),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    writeFileSync(result.filePath, pdf)
+    ws().logEvent('pdf_export', pageId, { variant, bytes: pdf.length })
+    return result.filePath
   }
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
 
 function registerIpc(): void {

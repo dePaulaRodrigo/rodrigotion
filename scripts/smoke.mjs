@@ -10,11 +10,13 @@ const dataDir = process.env.RODRIGOTION_DATA_DIR ?? mkdtempSync(join(tmpdir(), '
 const shots = process.env.SHOTS_DIR ?? join(dataDir, 'screenshots')
 mkdirSync(shots, { recursive: true })
 
+const pdfDir = join(dataDir, 'pdfs')
+mkdirSync(pdfDir, { recursive: true })
 const launch = () =>
   electron.launch({
     // --no-sandbox: test machines (CI, containers) lack the setuid sandbox helper.
     args: ['.', '--no-sandbox', '--disable-gpu'],
-    env: { ...process.env, RODRIGOTION_DATA_DIR: dataDir }
+    env: { ...process.env, RODRIGOTION_DATA_DIR: dataDir, RODRIGOTION_PDF_DIR: pdfDir }
   })
 
 // Screenshots are a help, not part of the test: some headless machines can't take them.
@@ -69,6 +71,23 @@ if (src !== 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=42') throw
 await win.locator('.callout', { hasText: 'past simple' }).waitFor()
 await win.locator('.teacher-note', { hasText: 'Answer key' }).waitFor()
 await shot('2c-blocks.png')
+
+// Presentation mode: F5 makes the page read-only, F5 again brings everything back.
+await win.keyboard.press('F5')
+await win.locator('.present-exit').waitFor()
+if (await win.locator('.bn-editor[contenteditable="true"]').count()) throw new Error('editable while presenting')
+if (await win.locator('.teacher-note').isVisible()) throw new Error('teacher note shown while presenting')
+await shot('2e-present.png')
+await win.keyboard.press('F5')
+await win.locator('.bn-editor[contenteditable="true"]').waitFor()
+
+// PDFs: the student one leaves out the teacher-only block.
+for (const variant of ['student', 'teacher']) {
+  await win.locator('.topbar-button[title="More"]').click()
+  await win.getByText(variant === 'student' ? 'Export PDF for students' : 'Export PDF with teacher notes').click()
+  await win.getByText('PDF saved').waitFor()
+  await win.locator('.toast').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {})
+}
 
 // History: leave and come back so the session is recorded, add a line, then restore the earlier version.
 const openHistory = async () => {
@@ -177,4 +196,16 @@ console.log('theme:', theme)
 if (theme !== 'dark') process.exit(1)
 await app.close()
 console.log('screenshots in', shots)
+console.log('pdfs in', pdfDir)
+// Text check of the PDFs needs pdftotext (poppler); skipped where it's missing.
+try {
+  const { execFileSync } = await import('node:child_process')
+  const text = (v) => execFileSync('pdftotext', [join(pdfDir, `${v}.pdf`), '-'], { encoding: 'utf8' })
+  const student = text('student')
+  const teacher = text('teacher')
+  console.log('student pdf has answer key:', student.includes('Answer key'), '| teacher pdf has it:', teacher.includes('Answer key'))
+  if (student.includes('Answer key') || !teacher.includes('Answer key') || student.includes('for commands')) process.exit(1)
+} catch (e) {
+  if (e.code !== 'ENOENT') throw e
+}
 if (title !== 'Food & Cooking (edited)' || parent !== 'Conversation Classes') process.exit(1)

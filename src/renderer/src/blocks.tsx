@@ -19,7 +19,8 @@ import {
   withMultiColumn
 } from '@blocknote/xl-multi-column'
 import { createReactBlockSpec, getDefaultReactSlashMenuItems, type DefaultReactSuggestionItem } from '@blocknote/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import QRCode from 'qrcode'
 
 // ---- callout -------------------------------------------------------------
 
@@ -105,6 +106,25 @@ export function youtubeThumbnail(url: string): string | null {
   return m ? `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg` : null
 }
 
+/** What a video looks like on paper: thumbnail, the link, and a QR code to scan. */
+function PrintedVideo({ url }: { url: string }): React.JSX.Element {
+  const [qr, setQr] = useState<string | null>(null)
+  useEffect(() => {
+    QRCode.toDataURL(url, { margin: 0, width: 160 }).then(setQr, () => setQr(null))
+  }, [url])
+  const thumb = youtubeThumbnail(url)
+  return (
+    <div className="embed-print">
+      {thumb && <img className="embed-print-thumb" src={thumb} alt="" />}
+      <div className="embed-print-text">
+        <div className="embed-print-label">▶ Video</div>
+        <a href={url}>{url}</a>
+      </div>
+      {qr && <img className="embed-print-qr" src={qr} alt="QR code" />}
+    </div>
+  )
+}
+
 const Embed = createReactBlockSpec(
   {
     type: 'embed',
@@ -139,6 +159,7 @@ const Embed = createReactBlockSpec(
       const player = embedUrl(url)
       return (
         <div className="embed" contentEditable={false}>
+          <PrintedVideo url={url} />
           {player ? (
             <div className="embed-frame">
               <iframe

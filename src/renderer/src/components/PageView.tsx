@@ -21,6 +21,9 @@ interface Props {
   onFavorite: (id: string, favorite: boolean) => void
   onTrash: (id: string) => void
   onHistory: (id: string) => void
+  onExportPdf: (variant: 'teacher' | 'student', flush: () => void) => void
+  presenting: boolean
+  onPresent: () => void
   favorite: boolean
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
@@ -53,6 +56,11 @@ export function PageView(props: Props): React.JSX.Element {
 
   return (
     <main className="page-area">
+      {props.presenting && (
+        <button className="present-exit" onClick={props.onPresent} title="Leave presentation (F5)">
+          ✕ F5
+        </button>
+      )}
       <div className="topbar">
         {props.sidebarHidden && (
           <button className="topbar-button" title="Show sidebar (Ctrl+\)" onClick={props.onShowSidebar}>
@@ -97,6 +105,18 @@ export function PageView(props: Props): React.JSX.Element {
                     }
                   },
                   'divider',
+                  {
+                    label: 'Export PDF for students',
+                    icon: '⤓',
+                    onClick: () => props.onExportPdf('student', () => editorRef.current?.flush())
+                  },
+                  {
+                    label: 'Export PDF with teacher notes',
+                    icon: '⤓',
+                    onClick: () => props.onExportPdf('teacher', () => editorRef.current?.flush())
+                  },
+                  { label: 'Present', icon: '▶', hint: 'F5', onClick: props.onPresent },
+                  'divider',
                   { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => props.onTrash(page.id) }
                 ]
               })
@@ -138,6 +158,7 @@ export function PageView(props: Props): React.JSX.Element {
               className="page-title"
               rows={1}
               placeholder="Untitled"
+              readOnly={props.presenting}
               value={title}
               spellCheck
               onChange={(e) => {
@@ -161,6 +182,7 @@ export function PageView(props: Props): React.JSX.Element {
             initialContent={page.content}
             theme={props.theme}
             toolbarOn={props.toolbarOn}
+            editable={!props.presenting}
             onError={props.onError}
           />
 

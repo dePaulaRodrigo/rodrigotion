@@ -9,7 +9,21 @@ the Claude project.
 
 ## Status
 
-**Phase 1 — Foundation** (this version)
+**Phase 2 — Editor** (v0.2.0)
+
+- Notion-style block editor: type `/` for blocks, drag handles, Markdown shortcuts
+- Headings, lists, to-dos, toggles and toggle headings, quotes, tables, code,
+  dividers, callouts, 2–4 columns, text and background colours
+- Formatting toolbar on **right-click** (or Ctrl+.), never on plain selection
+- Images and audio files stored inside the app; YouTube/Vimeo links play in the page
+- 🍎 Teacher-only block: hidden while presenting and in the student PDF
+- Page history (page menu ⋯ → Page history): 30 days, diff, restore
+- Presentation mode: **F5**
+- PDF export, student and teacher versions (page menu ⋯)
+- Search inside page text (Ctrl+P)
+- Light/dark theme and Roboto / Lexend / Serif font (Ctrl+,)
+
+**Phase 1 — Foundation** (v0.1.0)
 
 - Pages in a nested sidebar: create, rename, nest, reorder by dragging, favourites
 - Emoji icons
@@ -22,7 +36,7 @@ the Claude project.
   for the statistics page in phase 5
 - Windows and Linux installers built automatically
 
-Next: phase 2, the block editor.
+Next: phase 3, databases.
 
 ## Installing
 
@@ -61,6 +75,10 @@ sidebar) has "Back up now" and "Open data folder".
 | Ctrl+N    | New page             |
 | Ctrl+P    | Find a page by title |
 | Ctrl+\    | Show or hide sidebar |
+| Ctrl+,    | Settings             |
+| F5        | Presentation mode    |
+| Ctrl+.    | Formatting toolbar   |
+| Right-click in text | Formatting toolbar |
 
 ## Development
 

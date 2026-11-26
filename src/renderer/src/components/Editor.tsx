@@ -27,6 +27,8 @@ interface Props {
   initialContent: string | null
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
+  /** false in presentation mode: nothing can move while teaching. */
+  editable: boolean
   onError: (message: string) => void
 }
 
@@ -158,6 +160,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       <BlockNoteView
         editor={editor}
         theme={props.theme}
+        editable={props.editable}
         formattingToolbar={props.toolbarOn === 'selection'}
         slashMenu={false}
         onChange={() => {

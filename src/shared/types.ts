@@ -84,6 +84,8 @@ export type EventType =
   | 'search'
   | 'file_upload'
   | 'history_view'
+  | 'pdf_export'
+  | 'presentation'
   | 'history_restore'
   | 'page_rename'
   | 'page_icon'
@@ -118,7 +120,12 @@ export interface Settings {
     weeklyKeep: number
   }
   stats: { recording: boolean; rawEventDays: number }
-  pdf: { pageSize: 'A4' | 'Letter'; bodyPt: number }
+  pdf: {
+    pageSize: 'A4' | 'Letter'
+    bodyPt: number
+    /** Shown at the top of every PDF page, e.g. your name. Empty = only the lesson title. */
+    headerText: string
+  }
 }
 
 export interface BackupInfo {
