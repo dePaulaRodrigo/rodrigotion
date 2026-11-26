@@ -9,6 +9,15 @@ import type {
   Actor,
   Appearance,
   BackupInfo,
+  CalculationKind,
+  Database,
+  DatabaseQuery,
+  DatabaseSummary,
+  DatabaseViewDef,
+  PropertyDef,
+  PropertyType,
+  PropertyValue,
+  SelectOption,
   ImportedDoc,
   HistoryEntry,
   HistoryVersion,
@@ -27,6 +36,7 @@ import { Backups } from './backups'
 import { loadSettings, saveSettings } from './settings'
 import { FileStore, type StoredFile } from './files'
 import { History } from './history'
+import { DatabaseStore } from './databases'
 import { prepareImport, type SourceFile } from './importer'
 
 export interface WorkspaceOptions {
@@ -41,6 +51,7 @@ export class Workspace {
   readonly backups: Backups
   readonly files: FileStore
   readonly history: History
+  readonly databases: DatabaseStore
   settings: Settings
   /** Last time a 'page_edit' event was logged per page, so typing doesn't flood the log. */
   private lastEditLog = new Map<string, number>()
@@ -54,9 +65,10 @@ export class Workspace {
     this.db = openDatabase(join(dataDir, 'workspace.db'))
     this.pages = new PageStore(this.db, now)
     this.files = new FileStore(join(dataDir, 'files'))
+    this.databases = new DatabaseStore(this.db, this.pages, now)
     this.history = new History(this.db, now, (id) => {
       const p = this.pages.get(id)
-      return p ? { title: p.title, icon: p.icon, content: p.content } : null
+      return p ? { title: p.title, icon: p.icon, content: p.content, props: p.databaseId ? JSON.stringify(p.props) : null } : null
     })
     this.events = new EventLog(this.db, now)
     this.events.enabled = this.settings.stats.recording
@@ -187,6 +199,77 @@ export class Workspace {
     this.events.log('page_delete', id, { count })
   }
 
+  // ---- databases -----------------------------------------------------------
+
+  createDatabase(parentId: string | null, inline: boolean, title = ''): Database {
+    const d = this.databases.create(parentId, inline, title)
+    this.events.log('database_create', d.pageId, { inline })
+    return d
+  }
+
+  listDatabases(): DatabaseSummary[] {
+    return this.databases.list()
+  }
+
+  databaseForPage(pageId: string): Database | null {
+    return this.databases.forPage(pageId)
+  }
+
+  queryDatabase(databaseId: string, viewId: string | null = null): DatabaseQuery {
+    return this.databases.query(databaseId, viewId)
+  }
+
+  updateDatabase(databaseId: string, patch: { title?: string; views?: DatabaseViewDef[]; defaultTemplateId?: string | null }): Database {
+    const d = this.databases.update(databaseId, patch)
+    this.events.log('database_edit', d.pageId, { what: Object.keys(patch) })
+    return d
+  }
+
+  addProperty(
+    databaseId: string,
+    type: PropertyType,
+    name: string,
+    extra: { relationDatabaseId?: string; twoWay?: boolean; calculation?: CalculationKind } = {}
+  ): PropertyDef {
+    const p = this.databases.addProperty(databaseId, type, name, extra)
+    this.events.log('database_edit', null, { databaseId, what: 'addProperty', type })
+    return p
+  }
+
+  updateProperty(databaseId: string, propertyId: string, patch: Parameters<DatabaseStore['updateProperty']>[2]): PropertyDef {
+    return this.databases.updateProperty(databaseId, propertyId, patch)
+  }
+
+  deleteProperty(databaseId: string, propertyId: string): void {
+    this.databases.deleteProperty(databaseId, propertyId)
+    this.events.log('database_edit', null, { databaseId, what: 'deleteProperty' })
+  }
+
+  addOption(databaseId: string, propertyId: string, name: string): SelectOption {
+    return this.databases.addOption(databaseId, propertyId, name)
+  }
+
+  createRow(
+    databaseId: string,
+    init: { title?: string; props?: Record<string, PropertyValue>; templateId?: string | null } = {},
+    actor: Actor = 'user'
+  ): Page {
+    const page = this.databases.createRow(databaseId, init)
+    this.events.log('row_create', page.id, { databaseId, template: init.templateId ?? null }, actor)
+    return page
+  }
+
+  createTemplate(databaseId: string): Page {
+    return this.databases.createRow(databaseId, { title: 'New template', isTemplate: true, templateId: null })
+  }
+
+  setRowProp(rowId: string, propertyId: string, value: PropertyValue, actor: Actor = 'user'): Page {
+    this.history.beforeChange(rowId, actor)
+    const page = this.databases.setRowProp(rowId, propertyId, value)
+    this.events.log('row_edit', rowId, { propertyId }, actor)
+    return page
+  }
+
   // ---- history -----------------------------------------------------------
 
   listHistory(pageId: string): HistoryEntry[] {
@@ -211,6 +294,7 @@ export class Workspace {
     this.history.endSession(v.pageId)
     this.pages.update(v.pageId, { title: v.title, icon: v.icon })
     this.pages.setContent(v.pageId, v.content ?? '[]')
+    if (v.props !== null) this.pages.setProps(v.pageId, JSON.parse(v.props) as Record<string, PropertyValue>)
     this.history.snapshot(v.pageId, 'user', 'restore')
     this.events.log('history_restore', v.pageId, { entryId })
     return this.pages.get(v.pageId)!

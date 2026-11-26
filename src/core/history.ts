@@ -23,12 +23,15 @@ interface Row {
   title: string
   icon: string | null
   content: string | null
+  props: string | null
 }
 
 export interface PageState {
   title: string
   icon: string | null
   content: string | null
+  /** A database row's property values (JSON), so history covers them too. */
+  props: string | null
 }
 
 export class History {
@@ -64,9 +67,9 @@ export class History {
     const state = this.read(pageId)
     if (!state) return null
     const last = this.db
-      .prepare('SELECT title, icon, content FROM page_history WHERE page_id = ? ORDER BY id DESC LIMIT 1')
+      .prepare('SELECT title, icon, content, props FROM page_history WHERE page_id = ? ORDER BY id DESC LIMIT 1')
       .get(pageId) as PageState | undefined
-    if (last && last.title === state.title && last.icon === state.icon && last.content === state.content) {
+    if (last && last.title === state.title && last.icon === state.icon && last.content === state.content && last.props === state.props) {
       return null
     }
     return this.insert(pageId, actor, reason, state)
@@ -102,13 +105,13 @@ export class History {
     return rows.map((r) => toEntry(r))
   }
 
-  get(id: number): (HistoryEntry & { content: string | null; previousContent: string | null }) | null {
+  get(id: number): (HistoryEntry & { content: string | null; props: string | null; previousContent: string | null }) | null {
     const row = this.db.prepare('SELECT * FROM page_history WHERE id = ?').get(id) as unknown as Row | undefined
     if (!row) return null
     const prev = this.db
       .prepare('SELECT content FROM page_history WHERE page_id = ? AND id < ? ORDER BY id DESC LIMIT 1')
       .get(row.page_id, id) as { content: string | null } | undefined
-    return { ...toEntry(row), content: row.content, previousContent: prev ? prev.content : null }
+    return { ...toEntry(row), content: row.content, props: row.props, previousContent: prev ? prev.content : null }
   }
 
   /** Removes entries older than `days`, always keeping each page's newest entry. */
@@ -132,9 +135,9 @@ export class History {
   private insert(pageId: string, actor: Actor, reason: HistoryReason, s: PageState): number {
     const r = this.db
       .prepare(
-        'INSERT INTO page_history (page_id, ts, actor, reason, title, icon, content) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO page_history (page_id, ts, actor, reason, title, icon, content, props) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
-      .run(pageId, this.now(), actor, reason, s.title, s.icon, s.content)
+      .run(pageId, this.now(), actor, reason, s.title, s.icon, s.content, s.props)
     return Number(r.lastInsertRowid)
   }
 }

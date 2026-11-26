@@ -4,6 +4,15 @@
 
 import type {
   AppInfo,
+  CalculationKind,
+  Database,
+  DatabaseQuery,
+  DatabaseSummary,
+  DatabaseViewDef,
+  PropertyDef,
+  PropertyType,
+  PropertyValue,
+  SelectOption,
   Appearance,
   BackupInfo,
   EventType,
@@ -41,6 +50,28 @@ export interface RodrigotionApi {
   deleteForever(id: string): Promise<void>
   logEvent(type: EventType, pageId?: string | null, data?: Record<string, unknown>): Promise<void>
   getSettings(): Promise<Settings>
+  // databases
+  listDatabases(): Promise<DatabaseSummary[]>
+  databaseForPage(pageId: string): Promise<Database | null>
+  queryDatabase(databaseId: string, viewId: string | null): Promise<DatabaseQuery>
+  createDatabase(parentId: string | null, inline: boolean, title: string): Promise<Database>
+  updateDatabase(databaseId: string, patch: { title?: string; views?: DatabaseViewDef[]; defaultTemplateId?: string | null }): Promise<Database>
+  addProperty(
+    databaseId: string,
+    type: PropertyType,
+    name: string,
+    extra: { relationDatabaseId?: string; twoWay?: boolean; calculation?: CalculationKind }
+  ): Promise<PropertyDef>
+  updateProperty(
+    databaseId: string,
+    propertyId: string,
+    patch: Partial<Pick<PropertyDef, 'name' | 'options' | 'calculation' | 'numberFormat'>> & { type?: PropertyType }
+  ): Promise<PropertyDef>
+  deleteProperty(databaseId: string, propertyId: string): Promise<void>
+  addOption(databaseId: string, propertyId: string, name: string): Promise<SelectOption>
+  createRow(databaseId: string, init: { title?: string; props?: Record<string, PropertyValue>; templateId?: string | null }): Promise<Page>
+  createTemplate(databaseId: string): Promise<Page>
+  setRowProp(rowId: string, propertyId: string, value: PropertyValue): Promise<Page>
   setAppearance(patch: Partial<Appearance>): Promise<Settings>
   listBackups(): Promise<BackupInfo[]>
   backupNow(): Promise<BackupInfo>
@@ -75,6 +106,18 @@ export const API_METHODS = [
   'deleteForever',
   'logEvent',
   'getSettings',
+  'listDatabases',
+  'databaseForPage',
+  'queryDatabase',
+  'createDatabase',
+  'updateDatabase',
+  'addProperty',
+  'updateProperty',
+  'deleteProperty',
+  'addOption',
+  'createRow',
+  'createTemplate',
+  'setRowProp',
   'setAppearance',
   'listBackups',
   'backupNow',

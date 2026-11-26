@@ -2,7 +2,7 @@
 
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import type { ClaudeAccess, Page, PageSummary, PageUpdate, SearchResult, TrashItem } from '@shared/types'
+import type { ClaudeAccess, Page, PageSummary, PageUpdate, PropertyValue, SearchResult, TrashItem } from '@shared/types'
 import { transaction } from './db'
 import { extractText, fold } from './content'
 
@@ -23,6 +23,19 @@ interface PageRow {
   updated_at: number
   trashed_at: number | null
   trash_root: string | null
+  kind: string
+  database_id: string | null
+  props: string | null
+  is_template: number
+}
+
+export interface CreateOptions {
+  kind?: 'page' | 'database'
+  databaseId?: string | null
+  props?: Record<string, PropertyValue>
+  isTemplate?: boolean
+  icon?: string | null
+  content?: string | null
 }
 
 function toPage(r: PageRow): Page {
@@ -38,7 +51,11 @@ function toPage(r: PageRow): Page {
     claudeAccess: r.claude_access as ClaudeAccess,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-    trashedAt: r.trashed_at
+    trashedAt: r.trashed_at,
+    kind: r.kind === 'database' ? 'database' : 'page',
+    databaseId: r.database_id,
+    props: r.props ? (JSON.parse(r.props) as Record<string, PropertyValue>) : {},
+    isTemplate: r.is_template === 1
   }
 }
 
@@ -52,8 +69,8 @@ export class PageStore {
   listTree(): PageSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT id, parent_id, title, icon, position, favorite
-         FROM pages WHERE trashed_at IS NULL ORDER BY position`
+        `SELECT id, parent_id, title, icon, position, favorite, kind
+         FROM pages WHERE trashed_at IS NULL AND database_id IS NULL ORDER BY position`
       )
       .all() as unknown as PageRow[]
     return rows.map((r) => ({
@@ -62,7 +79,8 @@ export class PageStore {
       title: r.title,
       icon: r.icon,
       position: r.position,
-      favorite: r.favorite === 1
+      favorite: r.favorite === 1,
+      kind: r.kind === 'database' ? 'database' : 'page'
     }))
   }
 
@@ -85,23 +103,51 @@ export class PageStore {
     return page
   }
 
-  create(parentId: string | null, title = ''): Page {
+  create(parentId: string | null, title = '', options: CreateOptions = {}): Page {
     if (parentId) this.requireLive(parentId)
     const id = randomUUID()
     const t = this.now()
-    const last = this.db
-      .prepare(
-        'SELECT MAX(position) AS p FROM pages WHERE parent_id IS ? AND trashed_at IS NULL'
-      )
-      .get(parentId) as { p: number | null }
+    const databaseId = options.databaseId ?? null
+    // Rows are ordered among their database's rows; pages among their siblings.
+    const last = (
+      databaseId
+        ? this.db.prepare('SELECT MAX(position) AS p FROM pages WHERE database_id = ? AND trashed_at IS NULL').get(databaseId)
+        : this.db
+            .prepare('SELECT MAX(position) AS p FROM pages WHERE parent_id IS ? AND trashed_at IS NULL AND database_id IS NULL')
+            .get(parentId)
+    ) as { p: number | null }
     const position = (last.p ?? 0) + 1
+    const content = options.content ?? null
+    const text = extractText(content)
     this.db
       .prepare(
-        `INSERT INTO pages (id, parent_id, title, position, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO pages (id, parent_id, title, icon, content, page_text, search_text, position, created_at, updated_at,
+                            kind, database_id, props, is_template)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(id, parentId, cleanTitle(title), position, t, t)
+      .run(
+        id,
+        parentId,
+        cleanTitle(title),
+        options.icon ?? null,
+        content,
+        text,
+        fold(text),
+        position,
+        t,
+        t,
+        options.kind ?? 'page',
+        databaseId,
+        options.props ? JSON.stringify(options.props) : null,
+        options.isTemplate ? 1 : 0
+      )
     return this.require(id)
+  }
+
+  /** Replaces a row's property values (validated by the database store). */
+  setProps(id: string, props: Record<string, PropertyValue>): void {
+    this.requireLive(id)
+    this.db.prepare('UPDATE pages SET props = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(props), this.now(), id)
   }
 
   update(id: string, update: PageUpdate): Page {
@@ -146,13 +192,16 @@ export class PageStore {
     const rows = this.db
       .prepare(
         `SELECT id, parent_id, title, icon, page_text, search_text FROM pages
-         WHERE trashed_at IS NULL AND search_text LIKE ? ESCAPE '\\'`
+         WHERE trashed_at IS NULL AND is_template = 0 AND search_text LIKE ? ESCAPE '\\'`
       )
       .all(like) as { id: string; parent_id: string | null; title: string; icon: string | null; page_text: string; search_text: string }[]
     const byText = new Map(rows.map((r) => [r.id, r]))
     const results: SearchResult[] = []
     // Title matches first (titles are folded here; there are few enough pages).
-    for (const p of this.listTree()) {
+    const all = this.db
+      .prepare('SELECT id, parent_id AS parentId, title, icon FROM pages WHERE trashed_at IS NULL AND is_template = 0 ORDER BY position')
+      .all() as { id: string; parentId: string | null; title: string; icon: string | null }[]
+    for (const p of all) {
       if (fold(p.title).includes(q)) {
         results.push({ id: p.id, parentId: p.parentId, title: p.title, icon: p.icon, snippet: null, inTitle: true })
         byText.delete(p.id)

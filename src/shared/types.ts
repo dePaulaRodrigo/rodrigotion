@@ -10,6 +10,7 @@ export type ClaudeAccess = 'inherit' | 'read' | 'write'
 export interface PageSummary {
   id: string
   parentId: string | null
+  kind?: 'page' | 'database'
   title: string
   icon: string | null
   position: number
@@ -20,6 +21,14 @@ export interface PageSummary {
 export interface Page extends PageSummary {
   cover: string | null
   content: string | null
+  /** 'database' for a full-page database (shown as the database, no body). */
+  kind: 'page' | 'database'
+  /** Set when the page is a row of a database. */
+  databaseId: string | null
+  /** Property values when it's a row. */
+  props: Record<string, PropertyValue>
+  /** A template page of a database (hidden from the sidebar and views). */
+  isTemplate: boolean
   claudeAccess: ClaudeAccess
   createdAt: number
   updatedAt: number
@@ -111,6 +120,10 @@ export type EventType =
   | 'quick_find'
   | 'backup'
   | 'settings_change'
+  | 'database_create'
+  | 'database_edit'
+  | 'row_create'
+  | 'row_edit'
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
 /** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font; system is the computer's own font. */
@@ -153,4 +166,115 @@ export interface AppInfo {
   version: string
   dataDir: string
   dev: boolean
+}
+
+// ---- databases (phase 3) ----------------------------------------------------
+
+export type PropertyType =
+  | 'title'
+  | 'text'
+  | 'number'
+  | 'url'
+  | 'select'
+  | 'multiSelect'
+  | 'status'
+  | 'date'
+  | 'checkbox'
+  | 'relation'
+  | 'createdTime'
+  | 'editedTime'
+  | 'calculation'
+
+export type OptionColor = 'default' | 'gray' | 'brown' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink' | 'red'
+
+export interface SelectOption {
+  id: string
+  name: string
+  color: OptionColor
+}
+
+/** The built-in calculations that replace Notion's formula language. */
+export type CalculationKind = 'checkedShare' | 'checkedCount' | 'relationCount'
+
+export interface PropertyDef {
+  id: string
+  name: string
+  type: PropertyType
+  /** select, multiSelect, status */
+  options?: SelectOption[]
+  /** relation: the database whose rows it links to, and the matching property there (two-way). */
+  relation?: { databaseId: string; pairedPropertyId: string | null }
+  /** calculation */
+  calculation?: { kind: CalculationKind; propertyIds?: string[] }
+  /** number */
+  numberFormat?: 'plain' | 'percent'
+}
+
+export type FilterOp = 'is' | 'isNot' | 'contains' | 'notContains' | 'isEmpty' | 'isNotEmpty' | 'gt' | 'lt'
+
+export interface ViewFilter {
+  propertyId: string
+  op: FilterOp
+  value?: string | number | boolean | null
+}
+
+export interface ViewSort {
+  propertyId: string
+  direction: 'asc' | 'desc'
+}
+
+export interface DatabaseViewDef {
+  id: string
+  name: string
+  type: 'table' | 'gallery'
+  filters: ViewFilter[]
+  sorts: ViewSort[]
+  /** Property ids in display order; ones not listed are hidden. */
+  visible: string[]
+  widths: Record<string, number>
+  /** gallery: show the first image of each page as a card cover */
+  cardPreview?: boolean
+}
+
+export interface Database {
+  id: string
+  /** For a full-page database: its own page. For an inline one: the page it sits in. */
+  pageId: string
+  inline: boolean
+  title: string
+  properties: PropertyDef[]
+  views: DatabaseViewDef[]
+  defaultTemplateId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** A property value as stored: depends on the property type. */
+export type PropertyValue = string | number | boolean | string[] | null
+
+export interface DatabaseRow {
+  id: string
+  title: string
+  icon: string | null
+  props: Record<string, PropertyValue>
+  /** Calculated values and created/edited times, ready to show. */
+  computed: Record<string, PropertyValue>
+  createdAt: number
+  updatedAt: number
+  /** First image in the page, for gallery cards. */
+  cover: string | null
+}
+
+export interface DatabaseQuery {
+  database: Database
+  view: DatabaseViewDef
+  rows: DatabaseRow[]
+  templates: { id: string; title: string; icon: string | null }[]
+}
+
+export interface DatabaseSummary {
+  id: string
+  title: string
+  pageId: string
+  inline: boolean
 }

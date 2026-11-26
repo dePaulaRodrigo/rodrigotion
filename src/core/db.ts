@@ -71,6 +71,27 @@ const MIGRATIONS: string[] = [
   -- Entries can't be changed once written; only the clean-up deletes them.
   CREATE TRIGGER page_history_no_update BEFORE UPDATE ON page_history
   BEGIN SELECT RAISE(ABORT, 'History entries cannot be changed.'); END;
+  `,
+  // 4: databases (phase 3). Rows and templates are ordinary pages with database_id set.
+  `
+  CREATE TABLE databases (
+    id                  TEXT PRIMARY KEY,
+    page_id             TEXT NOT NULL,
+    inline              INTEGER NOT NULL,
+    title               TEXT NOT NULL DEFAULT '',
+    properties          TEXT NOT NULL,
+    views               TEXT NOT NULL,
+    default_template_id TEXT,
+    created_at          INTEGER NOT NULL,
+    updated_at          INTEGER NOT NULL
+  );
+  CREATE INDEX databases_page ON databases(page_id);
+  ALTER TABLE pages ADD COLUMN kind TEXT NOT NULL DEFAULT 'page';
+  ALTER TABLE pages ADD COLUMN database_id TEXT;
+  ALTER TABLE pages ADD COLUMN props TEXT;
+  ALTER TABLE pages ADD COLUMN is_template INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX pages_database ON pages(database_id, position);
+  ALTER TABLE page_history ADD COLUMN props TEXT;
   `
 ]
 
