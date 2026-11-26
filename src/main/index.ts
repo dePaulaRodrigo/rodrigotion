@@ -1,7 +1,7 @@
 // The main process: opens the workspace, creates the window and answers the
 // window's requests. All real work happens in the core (src/core).
 
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -169,6 +169,16 @@ if (!app.requestSingleInstanceLock()) {
     ws().logEvent('app_open', null, { version: app.getVersion() })
     registerIpc()
     registerFileProtocol()
+    // The app's pages load from local files, which send no "Referer". YouTube's
+    // player refuses to play without one (error 153), so give embeds one.
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      { urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/*'] },
+      (details, callback) => {
+        const headers = { ...details.requestHeaders }
+        if (!headers.Referer) headers.Referer = 'https://www.youtube-nocookie.com/'
+        callback({ requestHeaders: headers })
+      }
+    )
     createWindow()
     void runMaintenance()
     setInterval(() => void runMaintenance(), MAINTENANCE_EVERY)

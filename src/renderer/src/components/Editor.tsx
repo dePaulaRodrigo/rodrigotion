@@ -4,11 +4,12 @@
 // unless settings say otherwise.
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import type { PartialBlock } from '@blocknote/core'
-import { FormattingToolbar, useCreateBlockNote } from '@blocknote/react'
+import { filterSuggestionItems, type PartialBlock } from '@blocknote/core'
+import { FormattingToolbar, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import { api, errorMessage } from '../api'
+import { editorOptions, schema, slashMenuItems } from '../blocks'
 
 const SAVE_DELAY = 400
 
@@ -25,10 +26,12 @@ interface Props {
   onError: (message: string) => void
 }
 
-function parse(json: string | null): PartialBlock[] | undefined {
+type AppPartialBlock = PartialBlock<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>
+
+function parse(json: string | null): AppPartialBlock[] | undefined {
   if (!json) return undefined
   try {
-    const blocks = JSON.parse(json) as PartialBlock[]
+    const blocks = JSON.parse(json) as AppPartialBlock[]
     return Array.isArray(blocks) && blocks.length > 0 ? blocks : undefined
   } catch {
     return undefined
@@ -38,6 +41,8 @@ function parse(json: string | null): PartialBlock[] | undefined {
 export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref) {
   const { pageId, onError } = props
   const editor = useCreateBlockNote({
+    schema,
+    ...editorOptions,
     initialContent: parse(props.initialContent),
     tables: { splitCells: true, cellBackgroundColor: true, cellTextColor: true, headers: true },
     uploadFile: async (file: File) => {
@@ -147,12 +152,17 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         editor={editor}
         theme={props.theme}
         formattingToolbar={props.toolbarOn === 'selection'}
+        slashMenu={false}
         onChange={() => {
           dirty.current = true
           if (timer.current) clearTimeout(timer.current)
           timer.current = setTimeout(() => save.current(), SAVE_DELAY)
         }}
       >
+        <SuggestionMenuController
+          triggerCharacter="/"
+          getItems={async (query) => filterSuggestionItems(slashMenuItems(editor), query)}
+        />
         {toolbar && (
           <div
             ref={toolbarRef}
