@@ -1,0 +1,43 @@
+# Builds the installers. GitHub Actions runs this for every release (see .github/workflows/release.yml).
+appId: com.depaularodrigo.rodrigotion
+productName: Rodrigotion
+copyright: Rodrigo de Paula
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+asar: true
+npmRebuild: false
+
+linux:
+  target:
+    - deb
+    - AppImage
+  icon: build/icon.png
+  category: Office
+  syncDesktopName: true
+  maintainer: Rodrigo de Paula
+  synopsis: Personal, local-only Notion replacement
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+
+deb:
+  # Keeps chrome-sandbox working on recent Ubuntu.
+  afterInstall: build/linux-after-install.sh
+
+win:
+  target:
+    - nsis
+  icon: build/icon.ico
+  artifactName: ${productName}-${version}-windows-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+publish: null

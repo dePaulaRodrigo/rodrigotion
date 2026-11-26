@@ -1,0 +1,41 @@
+# Notes for Claude
+
+Rodrigotion is Rodrigo's personal, local-only Notion replacement. He doesn't
+program; he decides what he wants and tests it. Explain changes in plain
+language, one idea at a time, and don't ask him to run commands unless needed.
+
+## Layout
+
+- `src/core/` — the core library. **Every change to data goes through here**
+  (`Workspace` in `workspace.ts`). The window uses it now; the Claude connector
+  (phase 5) must use it too, so permissions, history and the usage log can't be
+  skipped. No Electron imports in core.
+- `src/main/` — Electron main process: window, IPC, start-up, maintenance timer.
+- `src/preload/` — exposes `window.rodrigotion` with exactly the methods in
+  `src/shared/api.ts`.
+- `src/shared/` — types and the API list shared by all parts.
+- `src/renderer/` — React interface.
+- `tests/` — core tests (vitest, run inside Electron's Node).
+- `scripts/smoke.mjs` — Playwright click-through of the built app.
+
+## Rules
+
+- Storage is `node:sqlite` (built into Electron). No native modules.
+- Schema changes: append a new entry to `MIGRATIONS` in `src/core/db.ts`.
+  Never edit one that has shipped.
+- New IPC method: add it to `RodrigotionApi` and `API_METHODS` in
+  `src/shared/api.ts`, then a handler in `src/main/index.ts`.
+- New settings: add to `Settings` and `DEFAULT_SETTINGS`; old files keep working.
+- Record usage events for new user actions (`EventType` in `src/shared/types.ts`).
+- Before pushing: `npm run typecheck`, `npm test`, `npm run build`,
+  `xvfb-run -a npm run smoke`.
+- Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
+
+## Phases
+
+1. Foundation — done (v0.1.0)
+2. Editor (BlockNote): blocks, right-click toolbar, images, audio, video,
+   presentation mode, change history, PDF export
+3. Databases
+4. Notion import
+5. Claude connector (MCP) and stats dashboard

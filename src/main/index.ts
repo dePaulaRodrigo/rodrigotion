@@ -1,0 +1,153 @@
+// The main process: opens the workspace, creates the window and answers the
+// window's requests. All real work happens in the core (src/core).
+
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
+import { Workspace } from '@core/workspace'
+
+const DEV = !app.isPackaged
+const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
+
+/**
+ * Where the data folder lives. ~/Rodrigotion for the installed app, a separate
+ * ~/Rodrigotion-dev while developing so experiments never touch real data.
+ * RODRIGOTION_DATA_DIR overrides both.
+ */
+function dataDir(): string {
+  if (process.env.RODRIGOTION_DATA_DIR) return process.env.RODRIGOTION_DATA_DIR
+  return join(homedir(), DEV ? 'Rodrigotion-dev' : 'Rodrigotion')
+}
+
+let workspace: Workspace | null = null
+let mainWindow: BrowserWindow | null = null
+const startedAt = Date.now()
+
+function ws(): Workspace {
+  if (!workspace) throw new Error('The workspace is not open.')
+  return workspace
+}
+
+/** What the window is allowed to ask for. Each entry calls the core. */
+const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => unknown } = {
+  appInfo: () => ({ version: app.getVersion(), dataDir: ws().dataDir, dev: DEV }),
+  listTree: () => ws().listTree(),
+  getPage: (id) => ws().getPage(id),
+  createPage: (parentId, title) => ws().createPage(parentId, title ?? ''),
+  updatePage: (id, update) => ws().updatePage(id, update),
+  movePage: (id, parentId, beforeId) => ws().movePage(id, parentId, beforeId),
+  setFavorite: (id, favorite) => ws().setFavorite(id, favorite),
+  trashPage: (id) => ws().trashPage(id),
+  listTrash: () => ws().listTrash(),
+  restorePage: (id) => ws().restorePage(id),
+  deleteForever: (id) => ws().deleteForever(id),
+  logEvent: (type, pageId, data) => ws().logEvent(type, pageId ?? null, data ?? null),
+  getSettings: () => ws().settings,
+  listBackups: () => ws().backups.list(),
+  backupNow: () => ws().backups.manual(),
+  openDataFolder: async () => {
+    await shell.openPath(ws().dataDir)
+  }
+}
+
+function registerIpc(): void {
+  const allowed = new Set<string>(API_METHODS)
+  ipcMain.handle('api', async (event, method: string, args: unknown[]) => {
+    // Only our own window may call in, and only methods on the list.
+    if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Not allowed.')
+    if (!allowed.has(method) || !Array.isArray(args)) throw new Error(`Unknown method: ${method}`)
+    const fn = handlers[method as ApiMethod] as (...a: unknown[]) => unknown
+    return fn(...args)
+  })
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 640,
+    minHeight: 420,
+    show: false,
+    title: 'Rodrigotion',
+    backgroundColor: '#ffffff',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: true
+    }
+  })
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+
+  // The window only ever shows our own page. Web links open in the normal browser.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url !== mainWindow?.webContents.getURL()) {
+      event.preventDefault()
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    }
+  })
+
+  if (DEV && process.env.ELECTRON_RENDERER_URL) {
+    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+}
+
+async function runMaintenance(): Promise<void> {
+  try {
+    await ws().maintenance()
+  } catch (err) {
+    console.error('Maintenance failed:', err)
+  }
+}
+
+// Only one copy of the app may run, so two windows never write to the same file.
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
+
+  app.whenReady().then(() => {
+    try {
+      workspace = Workspace.open(dataDir())
+    } catch (err) {
+      dialog.showErrorBox(
+        'Rodrigotion could not open its data folder',
+        `${dataDir()}\n\n${err instanceof Error ? err.message : String(err)}`
+      )
+      app.quit()
+      return
+    }
+    ws().logEvent('app_open', null, { version: app.getVersion() })
+    registerIpc()
+    createWindow()
+    void runMaintenance()
+    setInterval(() => void runMaintenance(), MAINTENANCE_EVERY)
+  })
+
+  app.on('window-all-closed', () => app.quit())
+
+  app.on('will-quit', () => {
+    if (workspace) {
+      workspace.logEvent('app_close', null, { ms: Date.now() - startedAt })
+      workspace.close()
+      workspace = null
+    }
+  })
+}

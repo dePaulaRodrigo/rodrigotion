@@ -1,0 +1,301 @@
+// The whole window: sidebar on the left, open page on the right, and the
+// pop-up panels (search, trash). Holds the page list and which page is open.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { AppInfo, Page, PageSummary } from '@shared/types'
+import { api, errorMessage } from './api'
+import { ancestry, childMap } from './tree'
+import { useTimeOnPage } from './useTimeOnPage'
+import { Sidebar, type SidebarActions } from './components/Sidebar'
+import { PageView } from './components/PageView'
+import { TrashPanel } from './components/TrashPanel'
+import { QuickFind } from './components/QuickFind'
+
+const SAVE_DELAY = 300
+
+/** Remembered between sessions in the window's own storage (may be unavailable). */
+function remember<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw === null ? fallback : (JSON.parse(raw) as T)
+  } catch {
+    return fallback
+  }
+}
+function store(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* not important */
+  }
+}
+
+export function App(): React.JSX.Element {
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  const [pages, setPages] = useState<PageSummary[]>([])
+  const [currentId, setCurrentId] = useState<string | null>(() => remember('lastPage', null))
+  const [page, setPage] = useState<Page | null>(null)
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remember<string[]>('expanded', [])))
+  const [sidebarHidden, setSidebarHidden] = useState(() => remember('sidebarHidden', false))
+  const [panel, setPanel] = useState<'find' | 'trash' | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const children = useMemo(() => childMap(pages), [pages])
+  useTimeOnPage(page?.id ?? null)
+
+  const showError = useCallback((message: string) => setToast(message), [])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const refresh = useCallback(async () => {
+    try {
+      setPages(await api.listTree())
+    } catch (e) {
+      showError(errorMessage(e))
+    }
+  }, [showError])
+
+  useEffect(() => {
+    api.appInfo().then(setInfo, () => undefined)
+    void refresh()
+  }, [refresh])
+
+  // ---- saving titles ------------------------------------------------------
+  // Typing updates the sidebar at once; the save waits for a short pause.
+  const pending = useRef(new Map<string, string>())
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const flushTitles = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    const entries = [...pending.current.entries()]
+    pending.current.clear()
+    for (const [id, title] of entries) {
+      api.updatePage(id, { title }).catch((e) => showError(errorMessage(e)))
+    }
+  }, [showError])
+
+  useEffect(() => {
+    window.addEventListener('beforeunload', flushTitles)
+    return () => window.removeEventListener('beforeunload', flushTitles)
+  }, [flushTitles])
+
+  const setTitle = useCallback(
+    (id: string, title: string) => {
+      setPages((list) => list.map((p) => (p.id === id ? { ...p, title } : p)))
+      pending.current.set(id, title)
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = setTimeout(flushTitles, SAVE_DELAY)
+    },
+    [flushTitles]
+  )
+
+  // ---- opening pages ------------------------------------------------------
+  useEffect(() => {
+    store('lastPage', currentId)
+    if (!currentId) {
+      setPage(null)
+      return
+    }
+    let cancelled = false
+    api.getPage(currentId).then(
+      (p) => {
+        if (cancelled) return
+        if (!p || p.trashedAt !== null) {
+          setCurrentId(null)
+          setPage(null)
+        } else setPage(p)
+      },
+      (e) => showError(errorMessage(e))
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [currentId, showError])
+
+  const open = useCallback(
+    (id: string) => {
+      flushTitles()
+      setCurrentId(id)
+      // Make the page visible in the sidebar.
+      setExpanded((prev) => {
+        const next = new Set(prev)
+        for (const a of ancestry(pages, id).slice(0, -1)) next.add(a.id)
+        store('expanded', [...next])
+        return next
+      })
+    },
+    [flushTitles, pages]
+  )
+
+  const toggle = useCallback((id: string, forceOpen?: boolean) => {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (forceOpen ?? !next.has(id)) next.add(id)
+      else next.delete(id)
+      store('expanded', [...next])
+      return next
+    })
+  }, [])
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarHidden((h) => {
+      store('sidebarHidden', !h)
+      return !h
+    })
+  }, [])
+
+  // ---- actions ------------------------------------------------------------
+  const attempt = useCallback(
+    async (fn: () => Promise<unknown>) => {
+      try {
+        await fn()
+      } catch (e) {
+        showError(errorMessage(e))
+      }
+      await refresh()
+    },
+    [refresh, showError]
+  )
+
+  const create = useCallback(
+    (parentId: string | null) =>
+      attempt(async () => {
+        flushTitles()
+        const p = await api.createPage(parentId)
+        if (parentId) toggle(parentId, true)
+        setCurrentId(p.id)
+      }),
+    [attempt, flushTitles, toggle]
+  )
+
+  const trash = useCallback(
+    (id: string) =>
+      attempt(async () => {
+        flushTitles()
+        await api.trashPage(id)
+        // If the open page (or one above it) went to the trash, go up to the nearest survivor.
+        if (currentId && ancestry(pages, currentId).some((p) => p.id === id)) {
+          const parent = pages.find((p) => p.id === id)?.parentId ?? null
+          setCurrentId(parent)
+        }
+        setToast('Moved to the trash')
+      }),
+    [attempt, currentId, flushTitles, pages]
+  )
+
+  const actions: SidebarActions = {
+    open,
+    create: (parentId) => void create(parentId),
+    move: (id, parentId, beforeId) => void attempt(() => api.movePage(id, parentId, beforeId)),
+    rename: (id, title) => {
+      setTitle(id, title.replace(/[\r\n]+/g, ' '))
+      if (page?.id === id) setPage({ ...page, title })
+      flushTitles()
+    },
+    trash: (id) => void trash(id),
+    favorite: (id, fav) => void attempt(() => api.setFavorite(id, fav)),
+    quickFind: () => {
+      setPanel('find')
+      void api.logEvent('quick_find')
+    },
+    openTrash: () => setPanel('trash'),
+    openDataFolder: () => void api.openDataFolder(),
+    backupNow: () =>
+      void api.backupNow().then(
+        (b) => setToast(`Backup saved: ${b.name}`),
+        (e) => showError(errorMessage(e))
+      ),
+    hide: toggleSidebar
+  }
+
+  // ---- keyboard shortcuts -------------------------------------------------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'n' && !e.shiftKey) {
+        e.preventDefault()
+        void create(null)
+      } else if (key === 'p' || key === 'k') {
+        e.preventDefault()
+        setPanel('find')
+      } else if (key === '\\') {
+        e.preventDefault()
+        toggleSidebar()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [create, toggleSidebar])
+
+  const current = page && pages.find((p) => p.id === page.id)
+
+  return (
+    <div className="app">
+      {!sidebarHidden && (
+        <Sidebar
+          pages={pages}
+          tree={children}
+          currentId={currentId}
+          expanded={expanded}
+          toggle={toggle}
+          actions={actions}
+          version={info?.version ?? ''}
+          dev={info?.dev ?? false}
+        />
+      )}
+
+      {currentId && page?.id !== currentId ? (
+        // The page that was clicked is still loading: show nothing rather than the old one.
+        <main className="page-area" />
+      ) : page && current ? (
+        <PageView
+          key={page.id}
+          page={page}
+          trail={ancestry(pages, page.id)}
+          subPages={children.get(page.id) ?? []}
+          favorite={current.favorite}
+          sidebarHidden={sidebarHidden}
+          onShowSidebar={toggleSidebar}
+          onOpen={open}
+          onTitle={setTitle}
+          onIcon={(id, icon) =>
+            void attempt(async () => {
+              flushTitles() // so the page that comes back has the latest title
+              setPage(await api.updatePage(id, { icon }))
+            })
+          }
+          onCreate={(parentId) => void create(parentId)}
+          onFavorite={actions.favorite}
+          onTrash={actions.trash}
+        />
+      ) : (
+        <main className="page-area empty-state">
+          {sidebarHidden && (
+            <div className="topbar">
+              <button className="topbar-button" onClick={toggleSidebar}>
+                »
+              </button>
+            </div>
+          )}
+          <div className="empty-message">
+            <p>{pages.length === 0 ? 'Your workspace is empty.' : 'No page open.'}</p>
+            <button className="primary-button" onClick={() => void create(null)}>
+              New page
+            </button>
+          </div>
+        </main>
+      )}
+
+      {panel === 'find' && <QuickFind pages={pages} onOpen={open} onClose={() => setPanel(null)} />}
+      {panel === 'trash' && (
+        <TrashPanel onClose={() => setPanel(null)} onChanged={() => void refresh()} onError={showError} />
+      )}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  )
+}

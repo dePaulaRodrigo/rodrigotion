@@ -1,0 +1,85 @@
+// Starts the built app against a throw-away data folder, clicks through the
+// basics and saves screenshots. Run with: npm run build && node scripts/smoke.mjs
+// (on a machine without a screen: xvfb-run node scripts/smoke.mjs)
+import { _electron as electron } from 'playwright-core'
+import { mkdtempSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const dataDir = process.env.RODRIGOTION_DATA_DIR ?? mkdtempSync(join(tmpdir(), 'rodrigotion-smoke-'))
+const shots = process.env.SHOTS_DIR ?? join(dataDir, 'screenshots')
+mkdirSync(shots, { recursive: true })
+
+const launch = () =>
+  electron.launch({
+    // --no-sandbox: test machines (CI, containers) lack the setuid sandbox helper.
+    args: ['.', '--no-sandbox'],
+    env: { ...process.env, RODRIGOTION_DATA_DIR: dataDir }
+  })
+
+let app = await launch()
+let win = await app.firstWindow()
+win.on('pageerror', (e) => console.error('page error:', e.message))
+await win.setViewportSize({ width: 1280, height: 800 })
+await win.getByText('Your workspace is empty.').waitFor()
+await win.screenshot({ path: join(shots, '1-empty.png') })
+
+// Waits until the newly created, empty page is the one on screen.
+const newPage = () => win.waitForFunction(() => document.querySelector('.page-title')?.value === '')
+// Waits until the page with this title is the one on screen.
+const onPage = (t) => win.waitForFunction((t) => document.querySelector('.page-title')?.value === t, t)
+
+// Create a top-level page and type a title.
+await win.keyboard.press('Control+n')
+await newPage()
+await win.locator('.page-title').fill('Conversation Classes')
+// Add two pages inside it.
+await win.getByText('+ Add a page inside').click()
+await newPage()
+await win.locator('.page-title').fill('Food & Cooking')
+await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
+await onPage('Conversation Classes')
+await win.getByText('+ Add a page inside').click()
+await newPage()
+await win.locator('.page-title').fill('Travelling')
+await win.waitForTimeout(500)
+await win.screenshot({ path: join(shots, '2-nested.png') })
+
+// Trash one and look at the trash.
+await win.locator('.topbar-button[title="More"]').click()
+await win.getByText('Move to trash').click()
+await win.locator('.sidebar-footer .sidebar-action').click()
+await win.locator('.trash-row', { hasText: 'Travelling' }).waitFor()
+await win.screenshot({ path: join(shots, '3-trash.png') })
+await win.keyboard.press('Escape')
+
+// Start typing a title, then kill the app without letting it close properly.
+await win.locator('.tree-title', { hasText: 'Food & Cooking' }).click()
+await onPage('Food & Cooking')
+await win.locator('.page-title').fill('Food & Cooking (edited)')
+await win.waitForTimeout(600)
+app.process().kill('SIGKILL')
+
+app = await launch()
+win = await app.firstWindow()
+await win.setViewportSize({ width: 1280, height: 800 })
+await win.locator('.tree-title', { hasText: 'Conversation Classes' }).click()
+await onPage('Conversation Classes')
+await win.locator('.subpage-link', { hasText: 'Food & Cooking' }).click()
+await win.locator('.page-title').waitFor()
+const parent = await win.locator('.tree-title').first().textContent()
+console.log('parent title:', JSON.stringify(parent))
+const title = await win.locator('.page-title').inputValue()
+console.log('title after force-kill:', JSON.stringify(title))
+await win.keyboard.press('Control+p')
+await win.locator('.panel-search').fill('cook')
+await win.screenshot({ path: join(shots, '5-search.png') })
+await win.keyboard.press('Escape')
+await win.getByText('☺ Add icon').click({ force: true })
+await win.screenshot({ path: join(shots, '6-icon-picker.png') })
+await win.locator('.icon-cell', { hasText: '🍳' }).click()
+await win.locator('.page-icon', { hasText: '🍳' }).waitFor({ timeout: 5000 })
+await win.screenshot({ path: join(shots, '4-after-restart.png') })
+await app.close()
+console.log('screenshots in', shots)
+if (title !== 'Food & Cooking (edited)' || parent !== 'Conversation Classes') process.exit(1)

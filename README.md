@@ -1,0 +1,80 @@
+# Rodrigotion
+
+A personal, local-only replacement for Notion. It runs on one computer, keeps
+everything in one folder, and looks and feels like Notion without the parts
+built for teams.
+
+The full plan (scope, architecture, phases) is in the Rodrigotion spec doc in
+the Claude project.
+
+## Status
+
+**Phase 1 — Foundation** (this version)
+
+- Pages in a nested sidebar: create, rename, nest, reorder by dragging, favourites
+- Emoji icons
+- Trash: pages and their sub-pages go together, restore or delete forever,
+  automatic clean-up after 30 days
+- Quick find by title (Ctrl+P), ignoring accents
+- Crash-safe storage in one SQLite file
+- Daily and weekly backups
+- Local usage log (page opens, time on page, edits), recorded from day one
+  for the statistics page in phase 5
+- Windows and Linux installers built automatically
+
+Next: phase 2, the block editor.
+
+## Installing
+
+Installers are on the repository's **Releases** page.
+
+- **Ubuntu:** download the `.deb` and run
+  `sudo apt install ./Rodrigotion-<version>-linux-amd64.deb`.
+  Rodrigotion then appears in the app list.
+- **Windows:** download and run `Rodrigotion-<version>-windows-setup.exe`.
+  Windows may warn that the app is unrecognised (it isn't signed); choose
+  "More info" → "Run anyway".
+
+## Where the data lives
+
+| System  | Folder                      |
+|---------|-----------------------------|
+| Linux   | `~/Rodrigotion`             |
+| Windows | `C:\Users\<you>\Rodrigotion` |
+
+```
+Rodrigotion/
+  workspace.db     pages, databases, history, usage log
+  files/           images and audio (from phase 2)
+  backups/         daily (14 kept) and weekly (13 kept) copies
+  settings.json    options; missing ones fall back to defaults
+```
+
+To restore a backup, close the app and copy the backup folder's contents over
+the data folder. The workspace menu (click "Rodrigotion" at the top of the
+sidebar) has "Back up now" and "Open data folder".
+
+## Keyboard shortcuts
+
+| Keys      | Does                 |
+|-----------|----------------------|
+| Ctrl+N    | New page             |
+| Ctrl+P    | Find a page by title |
+| Ctrl+\    | Show or hide sidebar |
+
+## Development
+
+Needs Node.js 22 or later.
+
+```
+npm install
+npm run dev        # run the app with live reload (uses ~/Rodrigotion-dev)
+npm run typecheck  # check types
+npm test           # core tests
+npm run build && npm run smoke   # click through the built app
+npm run dist:linux # build the Linux installers into dist/
+```
+
+To publish a release: bump `version` in package.json, commit, then push a tag
+such as `v0.2.0`. GitHub Actions builds both installers and attaches them to
+the release.

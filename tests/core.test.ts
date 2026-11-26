@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { Workspace } from '@core/workspace'
+import { isoWeek } from '@core/backups'
+
+const DAY = 24 * 60 * 60 * 1000
+
+let dir: string
+let clock: number
+let ws: Workspace
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'rodrigotion-test-'))
+  clock = new Date(2026, 10, 25, 12, 0, 0).getTime()
+  ws = Workspace.open(dir, { now: () => clock })
+})
+
+afterEach(() => {
+  ws.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const titles = (parentId: string | null) =>
+  ws.listTree().filter((p) => p.parentId === parentId).map((p) => p.title)
+
+describe('pages', () => {
+  it('creates, nests and renames pages', () => {
+    const a = ws.createPage(null, 'Lessons')
+    const b = ws.createPage(a.id, 'Food')
+    ws.createPage(a.id, 'Travel')
+    ws.updatePage(b.id, { title: 'Food & cooking', icon: '🍳' })
+
+    expect(titles(null)).toEqual(['Lessons'])
+    expect(titles(a.id)).toEqual(['Food & cooking', 'Travel'])
+    expect(ws.getPage(b.id)?.icon).toBe('🍳')
+    expect(ws.pages.ancestry(b.id).map((p) => p.title)).toEqual(['Lessons', 'Food & cooking'])
+  })
+
+  it('keeps titles on one line', () => {
+    const p = ws.createPage(null, 'one\ntwo')
+    expect(p.title).toBe('one two')
+  })
+
+  it('reorders and moves pages', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(null, 'B')
+    const c = ws.createPage(null, 'C')
+    ws.movePage(c.id, null, a.id)
+    expect(titles(null)).toEqual(['C', 'A', 'B'])
+    ws.movePage(c.id, null, null)
+    expect(titles(null)).toEqual(['A', 'B', 'C'])
+    ws.movePage(b.id, a.id, null)
+    expect(titles(null)).toEqual(['A', 'C'])
+    expect(titles(a.id)).toEqual(['B'])
+  })
+
+  it('survives many reorders in the same gap', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(null, 'B')
+    for (let i = 0; i < 80; i++) {
+      const p = ws.createPage(null, `x${i}`)
+      ws.movePage(p.id, null, b.id)
+    }
+    const list = titles(null)
+    expect(list[0]).toBe('A')
+    expect(list[list.length - 1]).toBe('B')
+    expect(new Set(ws.listTree().map((p) => p.position)).size).toBe(82)
+    void a
+  })
+
+  it('refuses to move a page inside itself', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(a.id, 'B')
+    expect(() => ws.movePage(a.id, b.id, null)).toThrow()
+    expect(() => ws.movePage(a.id, a.id, null)).toThrow()
+  })
+})
+
+describe('trash', () => {
+  it('trashes a page with its sub-pages and restores them together', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(a.id, 'B')
+    ws.createPage(b.id, 'C')
+    ws.trashPage(a.id)
+
+    expect(ws.listTree()).toHaveLength(0)
+    const trash = ws.listTrash()
+    expect(trash).toHaveLength(1)
+    expect(trash[0].descendantCount).toBe(2)
+    expect(trash[0].daysLeft).toBe(30)
+
+    ws.restorePage(a.id)
+    expect(ws.listTree()).toHaveLength(3)
+    expect(titles(b.id)).toEqual(['C'])
+  })
+
+  it('restores to the top level when the parent is gone', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(a.id, 'B')
+    ws.trashPage(b.id)
+    ws.trashPage(a.id)
+    ws.restorePage(b.id)
+    expect(titles(null)).toEqual(['B'])
+  })
+
+  it('a sub-page trashed earlier stays trashed when its parent is restored', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(a.id, 'B')
+    ws.trashPage(b.id)
+    ws.trashPage(a.id)
+    ws.restorePage(a.id)
+    expect(titles(a.id)).toEqual([])
+    expect(ws.listTrash().map((t) => t.title)).toEqual(['B'])
+  })
+
+  it('deletes forever and purges after 30 days', () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(null, 'B')
+    ws.trashPage(a.id)
+    ws.trashPage(b.id)
+    ws.deleteForever(a.id)
+    expect(ws.getPage(a.id)).toBeNull()
+
+    clock += 29 * DAY
+    expect(ws.pages.purgeTrash(30)).toEqual([])
+    clock += 2 * DAY
+    expect(ws.pages.purgeTrash(30)).toEqual([b.id])
+    expect(ws.getPage(b.id)).toBeNull()
+  })
+
+  it('refuses to edit a trashed page', () => {
+    const a = ws.createPage(null, 'A')
+    ws.trashPage(a.id)
+    expect(() => ws.updatePage(a.id, { title: 'x' })).toThrow()
+    expect(() => ws.createPage(a.id, 'child')).toThrow()
+  })
+})
+
+describe('usage log', () => {
+  it('records what happens', () => {
+    const a = ws.createPage(null, 'A')
+    ws.updatePage(a.id, { title: 'B' })
+    ws.logEvent('page_time', a.id, { ms: 5000 })
+    const types = ws.events.recent().map((e) => e.type)
+    expect(types).toEqual(['page_time', 'page_rename', 'page_create'])
+  })
+
+  it('records nothing while paused', () => {
+    ws.events.enabled = false
+    ws.createPage(null, 'A')
+    expect(ws.events.recent()).toHaveLength(0)
+  })
+
+  it('folds old events into daily totals without double counting', () => {
+    const a = ws.createPage(null, 'A')
+    ws.logEvent('page_time', a.id, { ms: 1000 })
+    ws.logEvent('page_time', a.id, { ms: 2500 })
+    clock += 800 * DAY
+    expect(ws.events.compact(730)).toBe(3)
+    expect(ws.events.compact(730)).toBe(0)
+    const row = ws.db
+      .prepare("SELECT count, total_ms FROM event_daily WHERE type = 'page_time'")
+      .get() as { count: number; total_ms: number }
+    expect(row).toEqual({ count: 2, total_ms: 3500 })
+  })
+})
+
+describe('backups and settings', () => {
+  it('makes one daily and one weekly backup, readable as a database', async () => {
+    ws.createPage(null, 'Keep me')
+    const made = await ws.backups.runIfDue()
+    expect(made.map((b) => b.kind)).toEqual(['daily', 'weekly'])
+    expect(await ws.backups.runIfDue()).toEqual([])
+
+    const copy = new DatabaseSync(join(made[0].path, 'workspace.db'))
+    const row = copy.prepare('SELECT title FROM pages').get() as { title: string }
+    copy.close()
+    expect(row.title).toBe('Keep me')
+    expect(existsSync(join(made[0].path, 'settings.json'))).toBe(true)
+  })
+
+  it('keeps only the newest 14 daily backups', async () => {
+    for (let i = 0; i < 20; i++) {
+      await ws.backups.runIfDue()
+      clock += DAY
+    }
+    const list = ws.backups.list()
+    expect(list.filter((b) => b.kind === 'daily')).toHaveLength(14)
+    expect(list.filter((b) => b.kind === 'weekly').length).toBeLessThanOrEqual(13)
+  })
+
+  it('labels ISO weeks', () => {
+    expect(isoWeek(new Date(2026, 10, 25).getTime())).toBe('2026-W48')
+    expect(isoWeek(new Date(2027, 0, 1).getTime())).toBe('2026-W53')
+  })
+
+  it('fills in missing settings and survives a broken file', () => {
+    ws.close()
+    const file = join(dir, 'settings.json')
+    writeFileSync(file, JSON.stringify({ trash: { days: 10 }, unknown: 1 }))
+    ws = Workspace.open(dir, { now: () => clock })
+    expect(ws.settings.trash.days).toBe(10)
+    expect(ws.settings.history.days).toBe(30)
+    expect(JSON.parse(readFileSync(file, 'utf8')).unknown).toBeUndefined()
+
+    ws.close()
+    writeFileSync(file, '{ not json')
+    ws = Workspace.open(dir, { now: () => clock })
+    expect(ws.settings.trash.days).toBe(30)
+  })
+
+  it('keeps data after the app is killed without closing', () => {
+    const a = ws.createPage(null, 'Before the crash')
+    // No close(): open a second connection as a fresh start would.
+    const again = Workspace.open(dir, { now: () => clock })
+    expect(again.getPage(a.id)?.title).toBe('Before the crash')
+    again.close()
+  })
+})

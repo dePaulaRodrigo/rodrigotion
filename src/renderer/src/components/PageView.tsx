@@ -1,0 +1,171 @@
+// The open page: breadcrumb bar, icon, title and (for now) the list of sub-pages.
+// The block editor replaces the placeholder body in phase 2.
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Page, PageSummary } from '@shared/types'
+import { displayTitle } from '../tree'
+import { IconPicker } from './IconPicker'
+import { Menu, type MenuItem } from './Menu'
+
+interface Props {
+  page: Page
+  trail: PageSummary[]
+  subPages: PageSummary[]
+  sidebarHidden: boolean
+  onShowSidebar: () => void
+  onOpen: (id: string) => void
+  onTitle: (id: string, title: string) => void
+  onIcon: (id: string, icon: string | null) => void
+  onCreate: (parentId: string | null) => void
+  onFavorite: (id: string, favorite: boolean) => void
+  onTrash: (id: string) => void
+  favorite: boolean
+}
+
+export function PageView(props: Props): React.JSX.Element {
+  const { page } = props
+  const [title, setTitle] = useState(page.title)
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'divider')[] } | null>(null)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
+
+  // A different page was opened: show its title. A new, empty page gets the cursor.
+  useEffect(() => {
+    if (page.title === '') titleRef.current?.focus()
+  }, [page.id])
+
+  // Renamed from the sidebar while open.
+  useEffect(() => setTitle(page.title), [page.title])
+
+  // The title box grows with long titles.
+  useLayoutEffect(() => {
+    const el = titleRef.current
+    if (!el) return
+    el.style.height = '0px'
+    el.style.height = `${el.scrollHeight}px`
+  }, [title])
+
+  return (
+    <main className="page-area">
+      <div className="topbar">
+        {props.sidebarHidden && (
+          <button className="topbar-button" title="Show sidebar (Ctrl+\)" onClick={props.onShowSidebar}>
+            »
+          </button>
+        )}
+        <nav className="breadcrumbs">
+          {props.trail.map((p, i) => (
+            <span key={p.id} className="crumb-wrap">
+              {i > 0 && <span className="crumb-sep">/</span>}
+              <button className="crumb" onClick={() => props.onOpen(p.id)}>
+                {p.icon && <span className="crumb-icon">{p.icon}</span>}
+                {p.id === page.id ? displayTitle(title) : displayTitle(p.title)}
+              </button>
+            </span>
+          ))}
+        </nav>
+        <div className="topbar-right">
+          <button
+            className="topbar-button"
+            title={props.favorite ? 'Remove from favourites' : 'Add to favourites'}
+            onClick={() => props.onFavorite(page.id, !props.favorite)}
+          >
+            {props.favorite ? '★' : '☆'}
+          </button>
+          <button
+            className="topbar-button"
+            title="More"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setMenu({
+                x: r.right - 220,
+                y: r.bottom + 4,
+                items: [
+                  { label: 'Add a sub-page', icon: '+', onClick: () => props.onCreate(page.id) },
+                  'divider',
+                  { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => props.onTrash(page.id) }
+                ]
+              })
+            }}
+          >
+            ⋯
+          </button>
+        </div>
+      </div>
+
+      <div className="page-scroll">
+        <div className="page">
+          <div className="page-header">
+            {page.icon ? (
+              <button
+                className="page-icon"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setPicker({ x: r.left, y: r.bottom + 6 })
+                }}
+              >
+                {page.icon}
+              </button>
+            ) : (
+              <div className="page-header-controls">
+                <button
+                  className="ghost-button"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    setPicker({ x: r.left, y: r.bottom + 6 })
+                  }}
+                >
+                  ☺ Add icon
+                </button>
+              </div>
+            )}
+            <textarea
+              ref={titleRef}
+              className="page-title"
+              rows={1}
+              placeholder="Untitled"
+              value={title}
+              spellCheck
+              onChange={(e) => {
+                const value = e.target.value.replace(/[\r\n]+/g, ' ')
+                setTitle(value)
+                props.onTitle(page.id, value)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                }
+              }}
+            />
+          </div>
+
+          <div className="page-body">
+            {props.subPages.map((p) => (
+              <button key={p.id} className="subpage-link" onClick={() => props.onOpen(p.id)}>
+                <span className="subpage-icon">{p.icon ?? '📄'}</span>
+                <span className={p.title.trim() ? 'subpage-title' : 'subpage-title untitled'}>
+                  {displayTitle(p.title)}
+                </span>
+              </button>
+            ))}
+            <button className="ghost-button add-subpage" onClick={() => props.onCreate(page.id)}>
+              + Add a page inside
+            </button>
+            <p className="phase-note">The block editor arrives in phase 2. For now, pages hold a title, an icon and sub-pages.</p>
+          </div>
+        </div>
+      </div>
+
+      {picker && (
+        <IconPicker
+          x={picker.x}
+          y={picker.y}
+          onPick={(icon) => props.onIcon(page.id, icon)}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </main>
+  )
+}

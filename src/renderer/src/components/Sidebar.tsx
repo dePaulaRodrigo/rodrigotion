@@ -1,0 +1,270 @@
+// The left sidebar: workspace menu, quick find, favourites, the page tree and trash.
+
+import { useState } from 'react'
+import type { PageSummary } from '@shared/types'
+import { displayTitle, type ChildMap } from '../tree'
+import { Menu, type MenuItem } from './Menu'
+
+export interface SidebarActions {
+  open: (id: string) => void
+  create: (parentId: string | null) => void
+  move: (id: string, parentId: string | null, beforeId: string | null) => void
+  rename: (id: string, title: string) => void
+  trash: (id: string) => void
+  favorite: (id: string, favorite: boolean) => void
+  quickFind: () => void
+  openTrash: () => void
+  openDataFolder: () => void
+  backupNow: () => void
+  hide: () => void
+}
+
+interface Props {
+  pages: PageSummary[]
+  tree: ChildMap
+  currentId: string | null
+  expanded: Set<string>
+  toggle: (id: string, open?: boolean) => void
+  actions: SidebarActions
+  version: string
+  dev: boolean
+}
+
+type Zone = 'before' | 'inside' | 'after'
+
+export function Sidebar(props: Props): React.JSX.Element {
+  const { pages, tree, actions } = props
+  const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'divider')[] } | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ id: string; zone: Zone } | null>(null)
+  const favorites = pages.filter((p) => p.favorite)
+
+  const pageMenu = (page: PageSummary, x: number, y: number): void => {
+    setMenu({
+      x,
+      y,
+      items: [
+        {
+          label: page.favorite ? 'Remove from favourites' : 'Add to favourites',
+          icon: page.favorite ? '☆' : '★',
+          onClick: () => actions.favorite(page.id, !page.favorite)
+        },
+        { label: 'Rename', icon: '✎', onClick: () => setRenaming(page.id) },
+        { label: 'Add a sub-page', icon: '+', onClick: () => actions.create(page.id) },
+        'divider',
+        { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => actions.trash(page.id) }
+      ]
+    })
+  }
+
+  const workspaceMenu = (x: number, y: number): void => {
+    setMenu({
+      x,
+      y,
+      items: [
+        { label: 'Back up now', icon: '⤓', onClick: actions.backupNow },
+        { label: 'Open data folder', icon: '📂', onClick: actions.openDataFolder },
+        'divider',
+        { label: 'Hide sidebar', icon: '«', hint: 'Ctrl+\\', onClick: actions.hide }
+      ]
+    })
+  }
+
+  const handleDrop = (target: PageSummary, zone: Zone): void => {
+    if (!dragId || dragId === target.id) return
+    if (zone === 'inside') {
+      actions.move(dragId, target.id, null)
+      props.toggle(target.id, true)
+      return
+    }
+    const siblings = (tree.get(target.parentId) ?? []).filter((p) => p.id !== dragId)
+    const index = siblings.findIndex((p) => p.id === target.id)
+    const before = zone === 'before' ? target.id : (siblings[index + 1]?.id ?? null)
+    actions.move(dragId, target.parentId, before)
+  }
+
+  const renderItem = (page: PageSummary, depth: number, inFavorites: boolean): React.JSX.Element => {
+    const kids = inFavorites ? [] : (tree.get(page.id) ?? [])
+    const open = !inFavorites && props.expanded.has(page.id)
+    const dropHere = !inFavorites && drop?.id === page.id ? drop.zone : null
+    return (
+      <div key={`${inFavorites ? 'f' : 'p'}-${page.id}`}>
+        <div
+          className={[
+            'tree-row',
+            props.currentId === page.id ? 'active' : '',
+            dropHere ? `drop-${dropHere}` : '',
+            dragId === page.id ? 'dragging' : ''
+          ].join(' ')}
+          style={{ paddingLeft: 8 + depth * 14 }}
+          draggable={!inFavorites && renaming !== page.id}
+          onDragStart={(e) => {
+            setDragId(page.id)
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', page.id)
+          }}
+          onDragEnd={() => {
+            setDragId(null)
+            setDrop(null)
+          }}
+          onDragOver={(e) => {
+            if (inFavorites || !dragId || dragId === page.id) return
+            e.preventDefault()
+            const r = e.currentTarget.getBoundingClientRect()
+            const y = (e.clientY - r.top) / r.height
+            setDrop({ id: page.id, zone: y < 0.28 ? 'before' : y > 0.72 ? 'after' : 'inside' })
+          }}
+          onDragLeave={() => setDrop((d) => (d?.id === page.id ? null : d))}
+          onDrop={(e) => {
+            e.preventDefault()
+            if (drop?.id === page.id) handleDrop(page, drop.zone)
+            setDrop(null)
+            setDragId(null)
+          }}
+          onClick={() => actions.open(page.id)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            pageMenu(page, e.clientX, e.clientY)
+          }}
+        >
+          <button
+            className="tree-toggle"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!inFavorites) props.toggle(page.id)
+            }}
+            aria-label={open ? 'Collapse' : 'Expand'}
+          >
+            <span className="tree-icon">{page.icon ?? '📄'}</span>
+            {!inFavorites && <span className={`tree-chevron${open ? ' open' : ''}`}>›</span>}
+          </button>
+          {renaming === page.id ? (
+            <input
+              className="tree-rename"
+              autoFocus
+              defaultValue={page.title}
+              onClick={(e) => e.stopPropagation()}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => {
+                actions.rename(page.id, e.currentTarget.value)
+                setRenaming(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') setRenaming(null)
+              }}
+            />
+          ) : (
+            <span className={`tree-title${page.title.trim() ? '' : ' untitled'}`}>
+              {displayTitle(page.title)}
+            </span>
+          )}
+          <span className="tree-actions">
+            <button
+              title="Delete, rename and more"
+              onClick={(e) => {
+                e.stopPropagation()
+                const r = e.currentTarget.getBoundingClientRect()
+                pageMenu(page, r.left, r.bottom + 4)
+              }}
+            >
+              ⋯
+            </button>
+            {!inFavorites && (
+              <button
+                title="Add a page inside"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  actions.create(page.id)
+                }}
+              >
+                +
+              </button>
+            )}
+          </span>
+        </div>
+        {open && (
+          <div>
+            {kids.length === 0 ? (
+              <div className="tree-empty" style={{ paddingLeft: 8 + (depth + 1) * 14 + 22 }}>
+                No pages inside
+              </div>
+            ) : (
+              kids.map((k) => renderItem(k, depth + 1, false))
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const topLevel = tree.get(null) ?? []
+
+  return (
+    <aside className="sidebar">
+      <button
+        className="workspace-switcher"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          workspaceMenu(r.left + 8, r.bottom + 4)
+        }}
+      >
+        <span className="workspace-logo">R</span>
+        <span className="workspace-name">Rodrigotion</span>
+        {props.dev && <span className="dev-badge">dev</span>}
+      </button>
+
+      <button className="sidebar-action" onClick={actions.quickFind}>
+        <span className="sidebar-action-icon">⌕</span> Search
+        <span className="sidebar-hint">Ctrl+P</span>
+      </button>
+      <button className="sidebar-action" onClick={() => actions.create(null)}>
+        <span className="sidebar-action-icon">＋</span> New page
+        <span className="sidebar-hint">Ctrl+N</span>
+      </button>
+
+      <div className="sidebar-scroll">
+        {favorites.length > 0 && (
+          <section>
+            <div className="sidebar-section">Favourites</div>
+            {favorites.map((p) => renderItem(p, 0, true))}
+          </section>
+        )}
+        <section
+          onDragOver={(e) => {
+            // Dropping on empty space below the tree moves the page to the end of the top level.
+            if (dragId && e.target === e.currentTarget) e.preventDefault()
+          }}
+          onDrop={(e) => {
+            if (dragId && e.target === e.currentTarget) {
+              e.preventDefault()
+              actions.move(dragId, null, null)
+              setDragId(null)
+              setDrop(null)
+            }
+          }}
+          className="sidebar-pages"
+        >
+          <div className="sidebar-section">
+            Pages
+            <button className="section-add" title="New page" onClick={() => actions.create(null)}>
+              +
+            </button>
+          </div>
+          {topLevel.map((p) => renderItem(p, 0, false))}
+          {topLevel.length === 0 && <div className="tree-empty">No pages yet</div>}
+        </section>
+      </div>
+
+      <div className="sidebar-footer">
+        <button className="sidebar-action" onClick={actions.openTrash}>
+          <span className="sidebar-action-icon">🗑</span> Trash
+        </button>
+        <div className="version">v{props.version}</div>
+      </div>
+
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </aside>
+  )
+}

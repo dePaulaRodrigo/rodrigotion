@@ -1,0 +1,90 @@
+// Types shared by the core, the main process and the interface.
+
+/** Who made a change. Recorded in events and, from phase 2, in page history. */
+export type Actor = 'user' | 'claude'
+
+/** Claude's access to a page. 'inherit' means: same as the parent page. */
+export type ClaudeAccess = 'inherit' | 'read' | 'write'
+
+/** The small version of a page used to draw the sidebar. */
+export interface PageSummary {
+  id: string
+  parentId: string | null
+  title: string
+  icon: string | null
+  position: number
+  favorite: boolean
+}
+
+/** A full page. `content` holds the editor blocks from phase 2 on. */
+export interface Page extends PageSummary {
+  cover: string | null
+  content: string | null
+  claudeAccess: ClaudeAccess
+  createdAt: number
+  updatedAt: number
+  trashedAt: number | null
+}
+
+/** A page sitting in the trash (only the page that was trashed, not its sub-pages). */
+export interface TrashItem {
+  id: string
+  title: string
+  icon: string | null
+  trashedAt: number
+  /** How many sub-pages went to the trash with it. */
+  descendantCount: number
+  /** Days left before the automatic clean-up deletes it. */
+  daysLeft: number
+}
+
+export interface PageUpdate {
+  title?: string
+  icon?: string | null
+  cover?: string | null
+}
+
+/** Event types recorded for usage statistics. New ones can be added freely. */
+export type EventType =
+  | 'app_open'
+  | 'app_close'
+  | 'page_open'
+  | 'page_time'
+  | 'page_create'
+  | 'page_rename'
+  | 'page_icon'
+  | 'page_move'
+  | 'page_favorite'
+  | 'page_trash'
+  | 'page_restore'
+  | 'page_delete'
+  | 'quick_find'
+  | 'backup'
+
+export interface Settings {
+  /** Where the formatting toolbar opens (used from phase 2). */
+  toolbar: { openOn: 'rightclick' | 'shortcut' | 'selection' }
+  history: { days: number }
+  trash: { days: number }
+  backups: {
+    /** Folder for backups. null = the "backups" folder inside the data folder. */
+    location: string | null
+    dailyKeep: number
+    weeklyKeep: number
+  }
+  stats: { recording: boolean; rawEventDays: number }
+  pdf: { pageSize: 'A4' | 'Letter'; bodyPt: number }
+}
+
+export interface BackupInfo {
+  kind: 'daily' | 'weekly'
+  name: string
+  path: string
+  createdAt: number
+}
+
+export interface AppInfo {
+  version: string
+  dataDir: string
+  dev: boolean
+}
