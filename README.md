@@ -9,6 +9,13 @@ the Claude project.
 
 ## Status
 
+**v0.2.2**
+
+- Select text, then click on it (or right-click anywhere in the text): a box
+  with bold/italic/underline/strike/code/link, **Turn into** and **Color**
+  (text colour for the selected words, background for the whole block)
+- Typing `50. ` at the start of a block starts a numbered list at 50
+
 **v0.2.1**
 
 - Slash menu uses Notion's names and shortcuts: `/text`, `/h1`–`/h3`, `/todo`,
@@ -89,8 +96,8 @@ sidebar) has "Back up now" and "Open data folder".
 | Ctrl+\    | Show or hide sidebar |
 | Ctrl+,    | Settings             |
 | F5        | Presentation mode    |
-| Ctrl+.    | Formatting toolbar   |
-| Right-click in text | Formatting toolbar |
+| Ctrl+.    | Same box, at the cursor |
+| Right-click in text, or click on selected text | Formatting, turn into, colours |
 
 ## Development
 

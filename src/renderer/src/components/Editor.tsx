@@ -1,11 +1,13 @@
 // The page body: a Notion-style block editor (BlockNote). Type "/" for blocks,
 // drag the handle to move one, Markdown shortcuts work. The formatting toolbar
-// opens on right-click (or Ctrl+.), never just because text is selected —
+// box (formatting, turn into, colours) opens on right-click, on a click on
+// already-selected text, or with Ctrl+. — never just because text is selected —
 // unless settings say otherwise.
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { filterSuggestionItems, type PartialBlock } from '@blocknote/core'
-import { FormattingToolbar, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { BlockMenu } from './BlockMenu'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import { api, errorMessage } from '../api'
@@ -91,20 +93,32 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     }
   }, [])
 
-  // ---- right-click toolbar ------------------------------------------------
-  const [toolbar, setToolbar] = useState<{ x: number; y: number } | null>(null)
+  // ---- the block box (formatting, turn into, colours) ----------------------
+  // Opens on right-click, or on a click on text that is already selected.
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const wrapper = useRef<HTMLDivElement>(null)
-  const toolbarRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (props.toolbarOn === 'selection') return
+    if (props.toolbarOn === 'selection' || !props.editable) return
     const root = wrapper.current
     if (!root) return
+    const inEditor = (e: MouseEvent): boolean => !!(e.target as HTMLElement).closest('.bn-editor')
     const onContext = (e: MouseEvent): void => {
-      if (props.toolbarOn !== 'rightclick') return
-      if (!(e.target as HTMLElement).closest('.bn-editor')) return
+      if (props.toolbarOn !== 'rightclick' || !inEditor(e)) return
       e.preventDefault()
-      setToolbar({ x: e.clientX, y: e.clientY })
+      setMenu({ x: e.clientX, y: e.clientY })
+    }
+    const onDown = (e: MouseEvent): void => {
+      if (props.toolbarOn !== 'rightclick' || e.button !== 0 || e.shiftKey || !inEditor(e)) return
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
+      // Was the click on the highlighted text itself?
+      const hit = [...sel.getRangeAt(0).getClientRects()].some(
+        (r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+      )
+      if (!hit) return
+      e.preventDefault() // keep the selection
+      setMenu({ x: e.clientX, y: e.clientY })
     }
     const onKey = (e: KeyboardEvent): void => {
       if ((e.ctrlKey || e.metaKey) && e.key === '.') {
@@ -112,48 +126,18 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         if (!sel || sel.rangeCount === 0 || !root.contains(sel.anchorNode)) return
         e.preventDefault()
         const r = sel.getRangeAt(0).getBoundingClientRect()
-        setToolbar({ x: r.left, y: r.bottom + 8 })
+        setMenu({ x: r.left, y: r.bottom + 4 })
       }
     }
     root.addEventListener('contextmenu', onContext)
+    root.addEventListener('mousedown', onDown, true)
     window.addEventListener('keydown', onKey)
     return () => {
       root.removeEventListener('contextmenu', onContext)
+      root.removeEventListener('mousedown', onDown, true)
       window.removeEventListener('keydown', onKey)
     }
-  }, [props.toolbarOn])
-
-  useEffect(() => {
-    if (!toolbar) return
-    const onDown = (e: MouseEvent): void => {
-      const target = e.target as HTMLElement
-      // Clicks in the toolbar or in its pop-up menus (colours, links) keep it open.
-      if (toolbarRef.current?.contains(target) || target.closest('.bn-menu-dropdown, .mantine-Popover-dropdown, .mantine-Menu-dropdown')) return
-      setToolbar(null)
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' || (!e.ctrlKey && !e.metaKey && e.key.length === 1)) setToolbar(null)
-    }
-    window.addEventListener('mousedown', onDown, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('mousedown', onDown, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
-  }, [toolbar])
-
-  // Keep the toolbar inside the window.
-  const [toolbarPos, setToolbarPos] = useState<{ left: number; top: number } | null>(null)
-  useEffect(() => {
-    if (!toolbar) return setToolbarPos(null)
-    const el = toolbarRef.current
-    const w = el?.offsetWidth ?? 420
-    const h = el?.offsetHeight ?? 40
-    setToolbarPos({
-      left: Math.max(8, Math.min(toolbar.x, window.innerWidth - w - 8)),
-      top: Math.max(8, Math.min(toolbar.y + 6, window.innerHeight - h - 8))
-    })
-  }, [toolbar])
+  }, [props.toolbarOn, props.editable])
 
   return (
     <div className="editor-wrap" ref={wrapper}>
@@ -175,15 +159,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           triggerCharacter="/"
           getItems={async (query) => filterSuggestionItems(slashMenuItems(editor), query)}
         />
-        {toolbar && (
-          <div
-            ref={toolbarRef}
-            className="context-toolbar"
-            style={toolbarPos ?? { left: toolbar.x, top: toolbar.y + 6, visibility: 'hidden' }}
-          >
-            <FormattingToolbar />
-          </div>
-        )}
+        {menu && <BlockMenu editor={editor} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
       </BlockNoteView>
     </div>
   )

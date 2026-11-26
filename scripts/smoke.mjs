@@ -132,14 +132,28 @@ await win.getByText('Restore this version').click()
 await win.getByText('Version restored').waitFor()
 await win.waitForTimeout(300)
 if ((await win.locator('.bn-editor').innerText()).includes('DELETE-ME')) throw new Error('restore did not work')
-// Selecting text shows nothing; right-click opens the formatting toolbar.
-await win.locator('.bn-editor p', { hasText: 'What did you eat' }).dblclick()
+// Selecting text shows nothing; clicking on the selection opens the box.
+const line = win.locator('.bn-editor p', { hasText: 'What did you eat' })
+await line.dblclick({ position: { x: 12, y: 10 } }) // selects "What"
 await win.waitForTimeout(300)
-if (await win.locator('.bn-formatting-toolbar, .bn-toolbar').count()) throw new Error('toolbar opened on selection')
-await win.locator('.bn-editor p', { hasText: 'What did you eat' }).click({ button: 'right' })
-await win.locator('.context-toolbar .bn-toolbar').waitFor()
-await shot('2b-toolbar.png')
-await win.keyboard.press('Escape')
+if (await win.locator('.bn-formatting-toolbar, .bn-toolbar, .block-menu').count()) throw new Error('box opened on selection alone')
+await line.click({ position: { x: 12, y: 10 } }) // click on the selected word
+await win.locator('.block-menu').waitFor()
+if (!(await win.locator('.block-menu-format').count())) throw new Error('formatting row missing with text selected')
+await win.locator('.block-menu-item', { hasText: 'Color' }).hover()
+await shot('2b-box-color.png')
+await win.locator('.block-menu-item', { hasText: 'Gray background' }).click()
+await win.locator('.bn-editor [data-background-color="gray"]', { hasText: 'What did you eat' }).first().waitFor()
+// Turn into: the heading becomes a toggle heading and back.
+await win.locator('.bn-editor h2', { hasText: 'Warm-up' }).click({ button: 'right' })
+await win.locator('.block-menu-item', { hasText: 'Turn into' }).hover()
+await shot('2b-box-turn.png')
+await win.locator('.block-submenu .block-menu-item', { hasText: 'Bulleted list' }).click()
+await win.locator('.bn-editor [data-content-type="bulletListItem"]', { hasText: 'Warm-up' }).waitFor()
+await win.locator('.bn-editor [data-content-type="bulletListItem"]', { hasText: 'Warm-up' }).click({ button: 'right' })
+await win.locator('.block-menu-item', { hasText: 'Turn into' }).hover()
+await win.locator('.block-submenu .block-menu-item', { hasText: /^H2 Heading 2$/ }).click()
+await win.locator('.bn-editor h2', { hasText: 'Warm-up' }).waitFor()
 // Add two pages inside it.
 await win.getByText('+ Add a page inside').click()
 await newPage()
@@ -247,6 +261,17 @@ await win.keyboard.press('Enter')
 await win.locator('.bn-editor h1', { hasText: 'Big heading' }).waitFor()
 await win.locator('.bn-editor [data-content-type="checkListItem"]', { hasText: 'Buy bread' }).waitFor()
 await win.locator('.bn-editor [data-background-color="gray"]', { hasText: 'Gray words' }).first().waitFor()
+// "50. " starts a numbered list at 50.
+await win.keyboard.press('Control+End')
+await win.keyboard.press('Enter')
+await win.keyboard.type('50. Fifty')
+await win.keyboard.press('Enter')
+await win.keyboard.type('Fifty-one')
+const numbers = await win.evaluate(() =>
+  [...document.querySelectorAll('.bn-block-content[data-content-type="numberedListItem"]')].map((el) => getComputedStyle(el, '::before').content)
+)
+console.log('numbered list markers:', numbers.join(' '))
+if (!numbers.includes('"50."') || !numbers.includes('"51."')) throw new Error('list did not start at 50')
 
 // Dark theme and the serif font, chosen in settings.
 await win.keyboard.press('Control+,')

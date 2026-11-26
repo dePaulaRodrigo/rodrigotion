@@ -40,6 +40,8 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    30-day history; presentation mode (F5); teacher/student PDF export.
    v0.2.1: Notion slash names (blocks.tsx NOTION_NAMES), page link + TOC
    blocks, single-page import (core/importer.ts + renderer/importer.ts).
+   v0.2.2: BlockMenu.tsx replaces BlockNote's toolbar (turn into, colours);
+   opens on right-click or a click on selected text.
    Not yet: image page icons and covers, bookmark previews, batch PDF export
    (comes with databases), dates/mentions.
 3. Databases
