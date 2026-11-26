@@ -34,6 +34,7 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 ## Phases
 
 1. Foundation — done (v0.1.0)
+1b. Light/dark theme and font choice (Roboto, Lexend, Source Serif 4) — done
 2. Editor (BlockNote): blocks, right-click toolbar, images, audio, video,
    presentation mode, change history, PDF export
 3. Databases

@@ -1,0 +1,78 @@
+// Settings: theme (light, dark, follow the system) and the app font.
+
+import { useEffect } from 'react'
+import type { Appearance, FontChoice, ThemeChoice } from '@shared/types'
+
+const THEMES: { value: ThemeChoice; label: string; sample: string }[] = [
+  { value: 'system', label: 'Follow Ubuntu / Windows', sample: '🖥️' },
+  { value: 'light', label: 'Light', sample: '☀️' },
+  { value: 'dark', label: 'Dark', sample: '🌙' }
+]
+
+export const FONTS: { value: FontChoice; label: string; family: string }[] = [
+  { value: 'roboto', label: 'Roboto', family: "'Roboto Variable', sans-serif" },
+  { value: 'lexend', label: 'Lexend', family: "'Lexend Variable', sans-serif" },
+  { value: 'serif', label: 'Serif (like Claude)', family: "'Source Serif 4 Variable', serif" }
+]
+
+interface Props {
+  appearance: Appearance
+  onChange: (patch: Partial<Appearance>) => void
+  onClose: () => void
+}
+
+export function SettingsPanel({ appearance, onChange, onClose }: Props): React.JSX.Element {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="panel settings-panel" role="dialog" aria-label="Settings">
+        <h2>Settings</h2>
+
+        <section className="settings-group">
+          <h3>Theme</h3>
+          <div className="choice-row">
+            {THEMES.map((t) => (
+              <button
+                key={t.value}
+                className={`choice${appearance.theme === t.value ? ' selected' : ''}`}
+                onClick={() => onChange({ theme: t.value })}
+              >
+                <span className="choice-sample">{t.sample}</span>
+                <span className="choice-label">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="settings-group">
+          <h3>Font</h3>
+          <div className="choice-row">
+            {FONTS.map((f) => (
+              <button
+                key={f.value}
+                className={`choice${appearance.font === f.value ? ' selected' : ''}`}
+                onClick={() => onChange({ font: f.value })}
+              >
+                <span className="choice-sample" style={{ fontFamily: f.family }}>
+                  Ag Lição
+                </span>
+                <span className="choice-label">{f.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="settings-note">
+            Claude's own font can't be shipped with other apps, so "Serif" uses Source Serif 4, the
+            closest free match.
+          </p>
+        </section>
+      </div>
+    </div>
+  )
+}

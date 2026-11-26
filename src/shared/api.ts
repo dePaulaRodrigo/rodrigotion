@@ -4,6 +4,7 @@
 
 import type {
   AppInfo,
+  Appearance,
   BackupInfo,
   EventType,
   Page,
@@ -28,6 +29,7 @@ export interface RodrigotionApi {
   deleteForever(id: string): Promise<void>
   logEvent(type: EventType, pageId?: string | null, data?: Record<string, unknown>): Promise<void>
   getSettings(): Promise<Settings>
+  setAppearance(patch: Partial<Appearance>): Promise<Settings>
   listBackups(): Promise<BackupInfo[]>
   backupNow(): Promise<BackupInfo>
   openDataFolder(): Promise<void>
@@ -47,6 +49,7 @@ export const API_METHODS = [
   'deleteForever',
   'logEvent',
   'getSettings',
+  'setAppearance',
   'listBackups',
   'backupNow',
   'openDataFolder'

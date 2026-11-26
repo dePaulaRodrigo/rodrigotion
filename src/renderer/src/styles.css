@@ -12,10 +12,43 @@
   --accent: #2383e2;
   --danger: #eb5757;
   --shadow: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.1), 0 9px 24px rgba(15, 15, 15, 0.2);
-  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Ubuntu', Helvetica, 'Apple Color Emoji',
-    Arial, sans-serif, 'Segoe UI Emoji', 'Noto Color Emoji';
+  --emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --font: 'Roboto Variable', 'Segoe UI', 'Ubuntu', Arial, sans-serif, var(--emoji);
+  --surface: #ffffff;
+  --input-bg: #f7f7f5;
+  --overlay: rgba(15, 15, 15, 0.4);
+  --toast-bg: #2f2f2f;
+  --drop: rgba(35, 131, 226, 0.15);
+  color-scheme: light;
   --sidebar-width: 240px;
   --page-width: 900px;
+}
+
+/* Dark theme: same names, different values. */
+:root[data-theme='dark'] {
+  --text: rgba(255, 255, 255, 0.81);
+  --text-soft: rgba(255, 255, 255, 0.6);
+  --text-faint: rgba(255, 255, 255, 0.38);
+  --bg: #191919;
+  --sidebar-bg: #202020;
+  --hover: rgba(255, 255, 255, 0.055);
+  --active: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.094);
+  --surface: #252525;
+  --input-bg: #2f2f2f;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --toast-bg: #3a3a3a;
+  --drop: rgba(35, 131, 226, 0.3);
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 3px 6px rgba(0, 0, 0, 0.4), 0 9px 24px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+/* Fonts, bundled with the app so they work offline. */
+:root[data-font='lexend'] {
+  --font: 'Lexend Variable', 'Segoe UI', 'Ubuntu', Arial, sans-serif, var(--emoji);
+}
+:root[data-font='serif'] {
+  --font: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif, var(--emoji);
 }
 
 * {
@@ -83,7 +116,7 @@ textarea {
   height: 22px;
   border-radius: 4px;
   background: var(--text);
-  color: #fff;
+  color: var(--bg);
   display: grid;
   place-items: center;
   font-size: 12px;
@@ -179,7 +212,7 @@ textarea {
   opacity: 0.4;
 }
 .tree-row.drop-inside {
-  background: rgba(35, 131, 226, 0.15);
+  background: var(--drop);
 }
 .tree-row.drop-before::before,
 .tree-row.drop-after::after {
@@ -249,7 +282,7 @@ textarea {
   border: 1px solid var(--accent);
   border-radius: 4px;
   outline: none;
-  background: #fff;
+  background: var(--surface);
 }
 .tree-actions {
   display: none;
@@ -406,7 +439,8 @@ textarea {
   background: transparent;
 }
 .page-title::placeholder {
-  color: rgba(55, 53, 47, 0.2);
+  color: var(--text-faint);
+  opacity: 0.5;
 }
 .page-body {
   margin-top: 16px;
@@ -425,7 +459,7 @@ textarea {
   background: var(--hover);
 }
 .subpage-title {
-  border-bottom: 1px solid rgba(55, 53, 47, 0.16);
+  border-bottom: 1px solid var(--border);
   font-weight: 500;
 }
 .add-subpage {
@@ -463,7 +497,7 @@ textarea {
   z-index: 50;
   min-width: 220px;
   padding: 6px 0;
-  background: #fff;
+  background: var(--surface);
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
@@ -509,7 +543,7 @@ textarea {
   z-index: 50;
   width: 360px;
   padding: 10px;
-  background: #fff;
+  background: var(--surface);
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
@@ -542,14 +576,14 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 6px;
   outline: none;
-  background: var(--sidebar-bg);
+  background: var(--input-bg);
 }
 
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(15, 15, 15, 0.4);
+  background: var(--overlay);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -560,7 +594,7 @@ textarea {
   max-height: 70vh;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--surface);
   border-radius: 10px;
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -571,6 +605,7 @@ textarea {
   padding: 14px 16px;
   font-size: 16px;
   outline: none;
+  background: transparent;
 }
 .panel-list {
   overflow-y: auto;
@@ -620,7 +655,7 @@ textarea {
   padding: 6px 16px;
 }
 .trash-row:hover {
-  background: rgba(55, 53, 47, 0.04);
+  background: var(--hover);
 }
 .trash-title {
   flex: 1;
@@ -652,10 +687,63 @@ textarea {
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
-  background: #2f2f2f;
+  background: var(--toast-bg);
   color: #fff;
   padding: 8px 14px;
   border-radius: 8px;
   font-size: 13px;
   box-shadow: var(--shadow);
+}
+
+/* ---- settings --------------------------------------------------------- */
+
+.settings-panel {
+  padding: 20px 24px 24px;
+  gap: 18px;
+}
+.settings-panel h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.settings-group h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.choice-row {
+  display: flex;
+  gap: 8px;
+}
+.choice {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.choice:hover {
+  background: var(--hover);
+}
+.choice.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.choice-sample {
+  display: block;
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+.choice-label {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.settings-note {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin: 6px 0 0;
+}
+.sidebar-footer .settings-button {
+  flex: 0 0 auto;
+  justify-content: center;
+  padding: 4px 8px;
 }

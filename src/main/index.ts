@@ -1,7 +1,7 @@
 // The main process: opens the workspace, creates the window and answers the
 // window's requests. All real work happens in the core (src/core).
 
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
@@ -44,6 +44,11 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   deleteForever: (id) => ws().deleteForever(id),
   logEvent: (type, pageId, data) => ws().logEvent(type, pageId ?? null, data ?? null),
   getSettings: () => ws().settings,
+  setAppearance: (patch) => {
+    const settings = ws().setAppearance(patch)
+    nativeTheme.themeSource = settings.appearance.theme
+    return settings
+  },
   listBackups: () => ws().backups.list(),
   backupNow: () => ws().backups.manual(),
   openDataFolder: async () => {
@@ -70,7 +75,7 @@ function createWindow(): void {
     minHeight: 420,
     show: false,
     title: 'Rodrigotion',
-    backgroundColor: '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -134,6 +139,8 @@ if (!app.requestSingleInstanceLock()) {
       app.quit()
       return
     }
+    // light / dark / follow the system; the window's colours follow this.
+    nativeTheme.themeSource = ws().settings.appearance.theme
     ws().logEvent('app_open', null, { version: app.getVersion() })
     registerIpc()
     createWindow()

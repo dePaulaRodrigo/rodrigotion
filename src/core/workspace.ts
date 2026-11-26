@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type {
   Actor,
+  Appearance,
   BackupInfo,
   EventType,
   Page,
@@ -19,7 +20,7 @@ import { openDatabase } from './db'
 import { PageStore } from './pages'
 import { EventLog } from './events'
 import { Backups } from './backups'
-import { loadSettings } from './settings'
+import { loadSettings, saveSettings } from './settings'
 
 export interface WorkspaceOptions {
   /** Replaceable clock, for tests. */
@@ -125,6 +126,24 @@ export class Workspace {
   deleteForever(id: string): void {
     const count = this.pages.deleteForever(id)
     this.events.log('page_delete', id, { count })
+  }
+
+  // ---- settings ----------------------------------------------------------
+
+  setAppearance(patch: Partial<Appearance>): Settings {
+    const next = { ...this.settings.appearance }
+    if (patch.theme !== undefined) {
+      if (!['system', 'light', 'dark'].includes(patch.theme)) throw new Error(`Unknown theme: ${patch.theme}`)
+      next.theme = patch.theme
+    }
+    if (patch.font !== undefined) {
+      if (!['roboto', 'lexend', 'serif'].includes(patch.font)) throw new Error(`Unknown font: ${patch.font}`)
+      next.font = patch.font
+    }
+    this.settings = { ...this.settings, appearance: next }
+    saveSettings(join(this.dataDir, 'settings.json'), this.settings)
+    this.events.log('settings_change', null, { appearance: next })
+    return this.settings
   }
 
   // ---- usage log ---------------------------------------------------------

@@ -14,6 +14,7 @@ export interface SidebarActions {
   favorite: (id: string, favorite: boolean) => void
   quickFind: () => void
   openTrash: () => void
+  openSettings: () => void
   openDataFolder: () => void
   backupNow: () => void
   hide: () => void
@@ -63,6 +64,8 @@ export function Sidebar(props: Props): React.JSX.Element {
       x,
       y,
       items: [
+        { label: 'Settings', icon: '⚙', hint: 'Ctrl+,', onClick: actions.openSettings },
+        'divider',
         { label: 'Back up now', icon: '⤓', onClick: actions.backupNow },
         { label: 'Open data folder', icon: '📂', onClick: actions.openDataFolder },
         'divider',
@@ -260,6 +263,9 @@ export function Sidebar(props: Props): React.JSX.Element {
       <div className="sidebar-footer">
         <button className="sidebar-action" onClick={actions.openTrash}>
           <span className="sidebar-action-icon">🗑</span> Trash
+        </button>
+        <button className="sidebar-action settings-button" title="Settings (Ctrl+,)" onClick={actions.openSettings}>
+          ⚙
         </button>
         <div className="version">v{props.version}</div>
       </div>

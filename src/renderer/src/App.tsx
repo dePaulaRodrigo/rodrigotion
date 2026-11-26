@@ -2,7 +2,7 @@
 // pop-up panels (search, trash). Holds the page list and which page is open.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppInfo, Page, PageSummary } from '@shared/types'
+import type { AppInfo, Appearance, Page, PageSummary } from '@shared/types'
 import { api, errorMessage } from './api'
 import { ancestry, childMap } from './tree'
 import { useTimeOnPage } from './useTimeOnPage'
@@ -10,6 +10,8 @@ import { Sidebar, type SidebarActions } from './components/Sidebar'
 import { PageView } from './components/PageView'
 import { TrashPanel } from './components/TrashPanel'
 import { QuickFind } from './components/QuickFind'
+import { SettingsPanel } from './components/SettingsPanel'
+import { useAppearance } from './useAppearance'
 
 const SAVE_DELAY = 300
 
@@ -37,7 +39,9 @@ export function App(): React.JSX.Element {
   const [page, setPage] = useState<Page | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remember<string[]>('expanded', [])))
   const [sidebarHidden, setSidebarHidden] = useState(() => remember('sidebarHidden', false))
-  const [panel, setPanel] = useState<'find' | 'trash' | null>(null)
+  const [panel, setPanel] = useState<'find' | 'trash' | 'settings' | null>(null)
+  const [appearance, setAppearance] = useState<Appearance | null>(null)
+  useAppearance(appearance)
   const [toast, setToast] = useState<string | null>(null)
 
   const children = useMemo(() => childMap(pages), [pages])
@@ -60,6 +64,7 @@ export function App(): React.JSX.Element {
 
   useEffect(() => {
     api.appInfo().then(setInfo, () => undefined)
+    api.getSettings().then((s) => setAppearance(s.appearance), () => undefined)
     void refresh()
   }, [refresh])
 
@@ -203,6 +208,7 @@ export function App(): React.JSX.Element {
       void api.logEvent('quick_find')
     },
     openTrash: () => setPanel('trash'),
+    openSettings: () => setPanel('settings'),
     openDataFolder: () => void api.openDataFolder(),
     backupNow: () =>
       void api.backupNow().then(
@@ -223,6 +229,9 @@ export function App(): React.JSX.Element {
       } else if (key === 'p' || key === 'k') {
         e.preventDefault()
         setPanel('find')
+      } else if (key === ',') {
+        e.preventDefault()
+        setPanel('settings')
       } else if (key === '\\') {
         e.preventDefault()
         toggleSidebar()
@@ -294,6 +303,16 @@ export function App(): React.JSX.Element {
       {panel === 'find' && <QuickFind pages={pages} onOpen={open} onClose={() => setPanel(null)} />}
       {panel === 'trash' && (
         <TrashPanel onClose={() => setPanel(null)} onChanged={() => void refresh()} onError={showError} />
+      )}
+      {panel === 'settings' && appearance && (
+        <SettingsPanel
+          appearance={appearance}
+          onChange={(patch) => {
+            setAppearance({ ...appearance, ...patch })
+            api.setAppearance(patch).catch((e) => showError(errorMessage(e)))
+          }}
+          onClose={() => setPanel(null)}
+        />
       )}
       {toast && <div className="toast">{toast}</div>}
     </div>

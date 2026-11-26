@@ -60,8 +60,19 @@ export type EventType =
   | 'page_delete'
   | 'quick_find'
   | 'backup'
+  | 'settings_change'
+
+export type ThemeChoice = 'system' | 'light' | 'dark'
+/** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font. */
+export type FontChoice = 'roboto' | 'lexend' | 'serif'
+
+export interface Appearance {
+  theme: ThemeChoice
+  font: FontChoice
+}
 
 export interface Settings {
+  appearance: Appearance
   /** Where the formatting toolbar opens (used from phase 2). */
   toolbar: { openOn: 'rightclick' | 'shortcut' | 'selection' }
   history: { days: number }

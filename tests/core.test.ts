@@ -220,3 +220,14 @@ describe('backups and settings', () => {
     again.close()
   })
 })
+
+describe('appearance', () => {
+  it('saves theme and font, and refuses unknown values', () => {
+    ws.setAppearance({ theme: 'dark', font: 'lexend' })
+    ws.close()
+    ws = Workspace.open(dir, { now: () => clock })
+    expect(ws.settings.appearance).toEqual({ theme: 'dark', font: 'lexend' })
+    // @ts-expect-error testing a bad value
+    expect(() => ws.setAppearance({ font: 'comic-sans' })).toThrow()
+  })
+})
