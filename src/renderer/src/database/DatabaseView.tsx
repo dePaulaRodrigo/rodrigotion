@@ -6,7 +6,8 @@ import type { DatabaseQuery, DatabaseRow, DatabaseViewDef, PropertyDef, ViewFilt
 import { api, errorMessage } from '../api'
 import { bridge, useDataVersion } from '../bridge'
 import { displayTitle } from '../tree'
-import { FileDown, PageIcon, Plus } from '../icons'
+import { FileDown, MoreHorizontal, PageIcon, Plus } from '../icons'
+import { Menu } from '../components/Menu'
 import { ArrowUpDown, ChevronDown, Filter, LayoutGrid, Settings2, Table2 } from 'lucide-react'
 import { Cell, valueOf } from './Cell'
 import { opsFor, Tag, TypeIcon } from './model'
@@ -30,6 +31,8 @@ export function DatabaseView({ databaseId, inline, onError, onExportPdfs }: Prop
   const [viewId, setViewId] = useState<string | null>(null)
   const [pop, setPop] = useState<{ kind: string; rect: DOMRect; prop?: PropertyDef; viewId?: string } | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // ⋯ menu (Turn into page / inline); kept up here with the other state, before any early return.
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
   const version = useDataVersion()
 
   const load = useCallback(async () => {
@@ -79,6 +82,27 @@ export function DatabaseView({ databaseId, inline, onError, onExportPdfs }: Prop
     }
   }
 
+  // ⋯ → Turn into page / Turn into inline database.
+  const turnInto = async (toInline: boolean): Promise<void> => {
+    try {
+      const before = await api.getPage(database.pageId)
+      // Save what's being typed in the page that will change, first.
+      await bridge.flushEditor([database.pageId, ...(before?.parentId ? [before.parentId] : [])])
+      const d = await api.setDatabaseInline(database.id, toInline)
+      bridge.dataChanged()
+      if (toInline) {
+        // Its own page is gone: show the page it now sits in (reloaded, so the new block shows).
+        const host = before?.parentId ?? d.pageId
+        bridge.reloadPage(host)
+        bridge.error(`"${displayTitle(d.title)}" is now inline in its page`)
+      } else {
+        bridge.error(`"${displayTitle(d.title)}" is now a page inside this one; it still shows here`)
+      }
+    } catch (e) {
+      onError(errorMessage(e))
+    }
+  }
+
   const open = (e: React.MouseEvent, kind: string, extra: Partial<NonNullable<typeof pop>> = {}): void =>
     setPop({ kind, rect: (e.currentTarget as HTMLElement).getBoundingClientRect(), ...extra })
 
@@ -123,6 +147,28 @@ export function DatabaseView({ databaseId, inline, onError, onExportPdfs }: Prop
           <button className="db-tool" onClick={(e) => open(e, 'props')} title="Properties">
             <Settings2 {...LI} />
           </button>
+          <button
+            className="db-tool"
+            title="More"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setMoreMenu({ x: r.right - 230, y: r.bottom + 4 })
+            }}
+          >
+            <MoreHorizontal {...LI} />
+          </button>
+          {moreMenu && (
+            <Menu
+              x={moreMenu.x}
+              y={moreMenu.y}
+              onClose={() => setMoreMenu(null)}
+              items={[
+                database.inline
+                  ? { label: 'Turn into page', icon: <PageIcon icon={null} />, onClick: () => void turnInto(false) }
+                  : { label: 'Turn into inline database', icon: <Table2 {...LI} />, onClick: () => void turnInto(true) }
+              ]}
+            />
+          )}
           <div className="db-new">
             <button className="db-new-main" onClick={() => void newRow()}>
               New

@@ -9,6 +9,14 @@ the Claude project.
 
 ## Status
 
+**v0.4.3**
+
+- **Zoom**: Ctrl + / Ctrl − (Ctrl 0 for 100%), Ctrl + mouse wheel, or the
+  page's ⋯ menu. The size shows in the top bar and is remembered
+- **Turn into page / Turn into inline database**: the ⋯ button in a
+  database's toolbar. A page keeps showing it where it was in the text
+- The drag handle's dots are 10% smaller
+
 **v0.4.2**
 
 - **Move to…** in a page's ⋯ menu and the sidebar menu: put a page (or a

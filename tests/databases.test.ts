@@ -168,3 +168,44 @@ describe('databases', () => {
     expect(ws.queryDatabase(d.id).rows.map((r) => r.title)).toEqual(['Food'])
   })
 })
+
+describe('turn into page / inline', () => {
+  it('turns an inline database into a page inside its page, rows and all, and back', () => {
+    const host = ws.createPage(null, 'Thiago')
+    const d = ws.createDatabase(host.id, true, '2026')
+    ws.savePageContent(host.id, JSON.stringify([{ id: 'b', type: 'database', props: { databaseId: d.id }, children: [] }]))
+    const row = ws.createRow(d.id, { title: 'Verb To Be' })
+
+    const page = ws.setDatabaseInline(d.id, false)
+    expect(page.inline).toBe(false)
+    const own = ws.getPage(page.pageId)!
+    expect(own).toMatchObject({ kind: 'database', parentId: host.id, title: '2026' })
+    expect(ws.getPage(row.id)!.parentId).toBe(own.id)
+    expect(ws.listTree().filter((p) => p.parentId === host.id).map((p) => p.title)).toEqual(['2026'])
+    // The block in the page still shows it.
+    expect(ws.getPage(host.id)!.content).toContain(d.id)
+
+    ws.updatePage(own.id, { title: 'Classes 2026' })
+    const back = ws.setDatabaseInline(d.id, true)
+    expect(back).toMatchObject({ inline: true, pageId: host.id, title: 'Classes 2026' })
+    expect(ws.getPage(own.id)).toBeNull()
+    expect(ws.getPage(row.id)!.parentId).toBe(host.id)
+    expect(ws.listTree().filter((p) => p.parentId === host.id)).toEqual([])
+    expect(ws.queryDatabase(d.id).rows.map((r) => r.title)).toEqual(['Verb To Be'])
+  })
+
+  it('links to a full-page database become the database when it turns inline', () => {
+    const host = ws.createPage(null, 'Host')
+    const d = ws.createDatabase(host.id, false, 'Log')
+    ws.savePageContent(host.id, JSON.stringify([{ id: 'l', type: 'pageLink', props: { pageId: d.pageId }, children: [] }]))
+    ws.setDatabaseInline(d.id, true)
+    const blocks = JSON.parse(ws.getPage(host.id)!.content!)
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]).toMatchObject({ type: 'database', props: { databaseId: d.id } })
+  })
+
+  it("won't make a top-level database inline", () => {
+    const d = ws.createDatabase(null, false, 'Alone')
+    expect(() => ws.setDatabaseInline(d.id, true)).toThrow(/top level/)
+  })
+})

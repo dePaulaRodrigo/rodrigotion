@@ -34,7 +34,9 @@ export {
   Star,
   Sun,
   Trash2,
-  X
+  X,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react'
 
 /** A page's icon: its emoji if it has one, otherwise the line page icon. */

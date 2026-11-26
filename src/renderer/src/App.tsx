@@ -53,6 +53,9 @@ export function App(): React.JSX.Element {
   const [toast, setToast] = useState<string | null>(null)
   /** The page being moved with "Move to…". */
   const [movingId, setMovingId] = useState<string | null>(null)
+  /** 1 = 100%. Changed with Ctrl +/−/0, Ctrl + mouse wheel or the page menu. */
+  const [zoom, setZoom] = useState(1)
+  useEffect(() => host.onZoom(setZoom), [])
 
   const children = useMemo(() => childMap(pages), [pages])
   useTimeOnPage(page?.id ?? null)
@@ -76,6 +79,7 @@ export function App(): React.JSX.Element {
     api.appInfo().then(setInfo, () => undefined)
     api.getSettings().then((s) => {
       setAppearance(s.appearance)
+      setZoom(s.appearance.zoom)
       setToolbarOn(s.toolbar.openOn)
     }, () => undefined)
     void refresh()
@@ -348,6 +352,14 @@ export function App(): React.JSX.Element {
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const key = e.key.toLowerCase()
+      // Zoom keys are normally handled before they reach the window (main process);
+      // this catches any that arrive here, e.g. from automated tests.
+      const zoomStep = key === '=' || key === '+' ? 'in' : key === '-' ? 'out' : key === '0' ? 'reset' : null
+      if (zoomStep) {
+        e.preventDefault()
+        void api.zoom(zoomStep).then(setZoom, () => undefined)
+        return
+      }
       if (key === 'n' && !e.shiftKey) {
         e.preventDefault()
         void create(null)
@@ -371,6 +383,15 @@ export function App(): React.JSX.Element {
   bridge.open = open
   bridge.error = showError
   bridge.exportPdfs = (ids, variant) => void exportPdfs(ids, variant)
+  bridge.reloadPage = (id) => {
+    void refresh()
+    if (currentId === id) {
+      void api.getPage(id).then((p) => {
+        if (p) setPage(p)
+        setReloadKey((k) => k + 1)
+      })
+    } else open(id)
+  }
   // Database changes (a new full-page database, renamed rows) can change the sidebar.
   const dataVersion = useDataVersion()
   useEffect(() => {
@@ -485,6 +506,8 @@ export function App(): React.JSX.Element {
           onImport={(parentId) => void importPages(parentId)}
           onClaudeAccess={setClaudeAccess}
           onMoveTo={(id) => setMovingId(id)}
+          zoom={zoom}
+          onZoom={(step) => void api.zoom(step).then(setZoom, (e) => showError(errorMessage(e)))}
           onError={showError}
         />
       ) : (

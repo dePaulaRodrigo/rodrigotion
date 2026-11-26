@@ -165,6 +165,43 @@ const parentNow = await win.evaluate(async () => (await window.rodrigotion.listT
 if (parentNow !== shelfId) throw new Error('Move to did not move the page')
 await win.locator('.crumb', { hasText: 'Shelf' }).waitFor()
 
+// Zoom: Ctrl + makes everything bigger, Ctrl 0 goes back; the size is shown in the top bar.
+await win.keyboard.press('Control+Equal')
+await win.locator('.zoom-pill', { hasText: '110%' }).waitFor()
+await win.keyboard.press('Control+Equal')
+await win.locator('.zoom-pill', { hasText: '125%' }).waitFor()
+const ratio = await win.evaluate(() => window.devicePixelRatio)
+if (Math.abs(ratio - 1.25) > 0.01) throw new Error(`zoom not applied: ${ratio}`)
+await win.keyboard.press('Control+0')
+await win.locator('.zoom-pill').waitFor({ state: 'detached' })
+console.log('zoom: 110%, 125%, back to 100%')
+
+// ⋯ → Turn into inline database: the database moves into Shelf's page body.
+await win.locator('.db-tool[title="More"]').first().click()
+await win.locator('.menu-item', { hasText: 'Turn into inline database' }).click()
+await win.locator('.page-title').filter({ hasText: '' }).first().waitFor()
+await win.locator('.db-inline-title').waitFor()
+const turned = await win.evaluate(async (shelf) => {
+  const api = window.rodrigotion
+  const tree = await api.listTree()
+  const dbs = await api.listDatabases()
+  return { inline: dbs.find((d) => d.title === 'Conversation Classes')?.inline, pageGone: !tree.some((p) => p.title === 'Conversation Classes'), shelfBody: (await api.getPage(shelf)).content }
+}, shelfId)
+if (!turned.inline || !turned.pageGone || !turned.shelfBody.includes('"database"')) throw new Error('turn into inline failed: ' + JSON.stringify(turned))
+// …and back into a page inside Shelf, still shown in Shelf's body.
+await win.locator('.db-tool[title="More"]').first().click()
+await win.locator('.menu-item', { hasText: 'Turn into page' }).click()
+await win.locator('.tree-row', { hasText: 'Conversation Classes' }).first().waitFor()
+console.log('turn into inline and back into a page: ok')
+
+// The drag handle's dots, close up.
+await win.locator('.bn-block-outer').first().hover().catch(() => {})
+const handle = win.locator('.bn-side-menu [draggable="true"]').first()
+if (await handle.isVisible().catch(() => false)) {
+  const b = await handle.boundingBox()
+  await win.screenshot({ path: join(shots, 'db-6-handle.png'), clip: { x: b.x - 30, y: b.y - 6, width: b.width + 36, height: b.height + 12 } }).catch(() => {})
+}
+
 // Dark mode look.
 await win.keyboard.press('Control+,')
 await win.locator('.choice', { hasText: 'Dark' }).click()

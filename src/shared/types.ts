@@ -127,6 +127,7 @@ export type EventType =
   | 'claude_tool'
   | 'claude_access'
   | 'claude_settings'
+  | 'zoom'
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
 /** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font; system is the computer's own font. */
@@ -135,7 +136,12 @@ export type FontChoice = 'roboto' | 'lexend' | 'serif' | 'system'
 export interface Appearance {
   theme: ThemeChoice
   font: FontChoice
+  /** How big everything is drawn: 1 = 100%. Ctrl +/−/0 and Ctrl + mouse wheel. */
+  zoom: number
 }
+
+/** The zoom levels Ctrl + and Ctrl − step through (as in a browser). */
+export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
 export interface Settings {
   appearance: Appearance

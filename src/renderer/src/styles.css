@@ -844,11 +844,21 @@ textarea {
   background: var(--hover);
   white-space: nowrap;
 }
+.zoom-pill {
+  font-size: 12px;
+  height: 22px;
+  margin: 3px 4px 0 0;
+  padding: 0 8px;
+  border-radius: 11px;
+  color: var(--text-soft);
+  background: var(--hover);
+}
 .claude-pill.write {
   color: #c15f3c;
   background: rgba(217, 119, 87, 0.12);
 }
 @media print {
+  .zoom-pill,
   .claude-pill {
     display: none;
   }
@@ -1736,6 +1746,10 @@ textarea,
 .bn-side-menu .bn-button,
 .bn-side-menu button {
   border-radius: 4px;
+}
+/* The drag handle's six dots, 10% smaller than BlockNote's (radius 1.8 instead of 2). */
+.bn-side-menu [draggable='true'] svg path:last-child {
+  d: path('M7.2 6 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M7.2 12 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M7.2 18 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M13.2 6 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M13.2 12 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M13.2 18 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z');
 }
 .block-menu-item.danger:hover {
   color: var(--danger);

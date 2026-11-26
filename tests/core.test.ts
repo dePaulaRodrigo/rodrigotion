@@ -222,13 +222,15 @@ describe('backups and settings', () => {
 })
 
 describe('appearance', () => {
-  it('saves theme and font, and refuses unknown values', () => {
-    ws.setAppearance({ theme: 'dark', font: 'lexend' })
+  it('saves theme, font and zoom, and refuses unknown values', () => {
+    expect(ws.settings.appearance.zoom).toBe(1)
+    ws.setAppearance({ theme: 'dark', font: 'lexend', zoom: 1.25 })
     ws.close()
     ws = Workspace.open(dir, { now: () => clock })
-    expect(ws.settings.appearance).toEqual({ theme: 'dark', font: 'lexend' })
+    expect(ws.settings.appearance).toEqual({ theme: 'dark', font: 'lexend', zoom: 1.25 })
     // @ts-expect-error testing a bad value
     expect(() => ws.setAppearance({ font: 'comic-sans' })).toThrow()
+    expect(() => ws.setAppearance({ zoom: 9 })).toThrow()
   })
 })
 

@@ -11,7 +11,7 @@ import { DatabaseView } from '../database/DatabaseView'
 import { RowProperties } from '../database/RowProperties'
 import { api } from '../api'
 import { bridge } from '../bridge'
-import { Check, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Star, Trash2 } from '../icons'
+import { Check, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Star, Trash2, ZoomIn, ZoomOut } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
 
@@ -34,6 +34,8 @@ interface Props {
   onImport: (parentId: string) => void
   onClaudeAccess: (id: string, access: ClaudeAccess) => void
   onMoveTo: (id: string) => void
+  zoom: number
+  onZoom: (step: 'in' | 'out' | 'reset') => void
   favorite: boolean
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
@@ -107,6 +109,11 @@ export function PageView(props: Props): React.JSX.Element {
           ))}
         </nav>
         <div className="topbar-right">
+          {Math.abs(props.zoom - 1) > 0.001 && (
+            <button className="zoom-pill" title="Back to 100% (Ctrl 0)" onClick={() => props.onZoom('reset')}>
+              {Math.round(props.zoom * 100)}%
+            </button>
+          )}
           {claude && !props.presenting && (
             <span
               className={`claude-pill ${claude.access}`}
@@ -155,6 +162,10 @@ export function PageView(props: Props): React.JSX.Element {
                     onClick: () => props.onExportPdf('teacher', () => editorRef.current?.flush())
                   },
                   { label: 'Present', icon: <Presentation {...LI} />, hint: 'F5', onClick: props.onPresent },
+                  'divider',
+                  { label: 'Zoom in', icon: <ZoomIn {...LI} />, hint: 'Ctrl +', onClick: () => props.onZoom('in') },
+                  { label: 'Zoom out', icon: <ZoomOut {...LI} />, hint: 'Ctrl −', onClick: () => props.onZoom('out') },
+                  ...(props.zoom !== 1 ? [{ label: 'Actual size (100%)', icon: <Check {...LI} />, hint: 'Ctrl 0', onClick: () => props.onZoom('reset') }] : []),
                   'divider',
                   {
                     label: 'Claude can edit',

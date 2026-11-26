@@ -5,7 +5,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { Settings } from '@shared/types'
 
 export const DEFAULT_SETTINGS: Settings = {
-  appearance: { theme: 'system', font: 'roboto' },
+  appearance: { theme: 'system', font: 'roboto', zoom: 1 },
   toolbar: { openOn: 'rightclick' },
   history: { days: 30 },
   trash: { days: 30 },

@@ -67,6 +67,11 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    Linked view = slash items from blocks.tsx linkedViewItems (only when a
    query is typed). MovePicker.tsx ("Move to…"). Shift-click range in
    DatabaseView Table (anchor = last plain click, replaces selection).
+   v0.4.3: zoom (settings.appearance.zoom, ZOOM_STEPS in shared/types; main
+   before-input-event + zoom-changed, window keydown as fallback; zoom-pill in
+   PageView); databases.setInline ("Turn into page"/"inline", ⋯ in the
+   DatabaseView toolbar); drag-handle dots redrawn with CSS d: path() (r 1.8).
+   Hooks in DatabaseView must stay above its early return (React #310).
    Still to do: his "2026" class log (a linked view; the source database must
    be exported separately), combining HTML (page bodies) with CSV (databases),
    image icons/covers.

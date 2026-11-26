@@ -382,6 +382,61 @@ export class DatabaseStore {
     })
   }
 
+  /**
+   * Notion's "Turn into page" / "Turn into inline".
+   * To a page: the database gets its own page inside the page it sat in; the
+   * block stays where it was and now shows the database from there.
+   * To inline: the database moves into the page above its own page, which is
+   * removed; links to that page become the database itself.
+   */
+  setInline(id: string, inline: boolean): Database {
+    return transaction(this.db, () => {
+      const d = this.get(id)
+      if (d.inline === inline) return d
+      const t = this.now()
+      if (!inline) {
+        const host = this.pages.get(d.pageId)
+        if (!host) throw new Error('The page holding this database is missing.')
+        const page = this.pages.create(host.id, d.title, { kind: 'database' })
+        this.db.prepare('UPDATE databases SET page_id = ?, inline = 0, updated_at = ? WHERE id = ?').run(page.id, t, id)
+        this.db.prepare('UPDATE pages SET parent_id = ? WHERE database_id = ?').run(page.id, id)
+        return this.get(id)
+      }
+      const own = this.pages.get(d.pageId)
+      if (!own?.parentId) throw new Error("A database at the top level can't be inline: first move it into a page (⋯ → Move to…).")
+      const host = this.pages.get(own.parentId)!
+      if (host.kind === 'database') throw new Error("A database can't sit inline in another database's page.")
+      const title = own.title
+      this.db.prepare('UPDATE databases SET page_id = ?, inline = 1, title = ?, updated_at = ? WHERE id = ?').run(host.id, title, t, id)
+      this.db.prepare('UPDATE pages SET parent_id = ? WHERE database_id = ?').run(host.id, id)
+      // Anything else that was inside the database's page goes up with it.
+      this.db.prepare('UPDATE pages SET parent_id = ? WHERE parent_id = ? AND database_id IS NULL').run(host.id, own.id)
+      this.db.prepare('DELETE FROM pages WHERE id = ?').run(own.id)
+      // Show it in the host page: links to the old page become the database; else add it at the end.
+      let shown = false
+      const swap = (blocks: { type?: string; props?: Record<string, unknown>; children?: unknown[] }[]): typeof blocks =>
+        blocks.map((b) => {
+          if (b?.type === 'pageLink' && b.props?.pageId === own.id) {
+            shown = true
+            return { ...b, type: 'database', props: { databaseId: id } }
+          }
+          if (b?.type === 'database' && b.props?.databaseId === id) shown = true
+          return Array.isArray(b?.children) ? { ...b, children: swap(b.children as typeof blocks) } : b
+        })
+      let blocks: { type?: string; props?: Record<string, unknown>; children?: unknown[] }[] = []
+      try {
+        const parsed = JSON.parse(host.content ?? '[]')
+        if (Array.isArray(parsed)) blocks = parsed
+      } catch {
+        /* an unreadable body: just add the database */
+      }
+      blocks = swap(blocks)
+      if (!shown) blocks.push({ type: 'database', props: { databaseId: id }, children: [] })
+      this.pages.setContent(host.id, JSON.stringify(blocks))
+      return this.get(id)
+    })
+  }
+
   /** Copies the structure (not the rows) of every database block in `content`. */
   cloneInlineDatabases(content: string, newHostPageId: string): string {
     let blocks: unknown

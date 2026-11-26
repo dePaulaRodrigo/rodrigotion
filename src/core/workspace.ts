@@ -229,6 +229,16 @@ export class Workspace {
     return d
   }
 
+  /** "Turn into page" (inline = false) or "Turn into inline" (true). */
+  setDatabaseInline(databaseId: string, inline: boolean): Database {
+    const host = this.databases.get(databaseId)
+    const affected = inline ? this.pages.get(host.pageId)?.parentId ?? null : host.pageId
+    if (affected) this.history.beforeChange(affected, 'user')
+    const d = this.databases.setInline(databaseId, inline)
+    this.events.log('database_edit', d.pageId, { what: inline ? 'turnIntoInline' : 'turnIntoPage' })
+    return d
+  }
+
   addProperty(
     databaseId: string,
     type: PropertyType,
@@ -390,6 +400,10 @@ export class Workspace {
     if (patch.font !== undefined) {
       if (!['roboto', 'lexend', 'serif', 'system'].includes(patch.font)) throw new Error(`Unknown font: ${patch.font}`)
       next.font = patch.font
+    }
+    if (patch.zoom !== undefined) {
+      if (typeof patch.zoom !== 'number' || !(patch.zoom >= 0.5 && patch.zoom <= 3)) throw new Error(`Zoom must be between 50% and 300%.`)
+      next.zoom = patch.zoom
     }
     this.settings = { ...this.settings, appearance: next }
     saveSettings(join(this.dataDir, 'settings.json'), this.settings)

@@ -101,6 +101,10 @@ export interface RodrigotionApi {
   /** Adds Rodrigotion to Claude desktop's settings file. */
   installInClaude(): Promise<ClaudeStatus>
   claudeActivity(limit?: number): Promise<ClaudeActivity[]>
+  /** Makes everything bigger or smaller, or back to 100%. Returns the new zoom (1 = 100%). */
+  zoom(step: 'in' | 'out' | 'reset'): Promise<number>
+  /** "Turn into page" (inline = false) or "Turn into inline" (true). */
+  setDatabaseInline(databaseId: string, inline: boolean): Promise<Database>
 }
 
 /**
@@ -112,6 +116,8 @@ export interface RodrigotionHost {
   onRequest(handler: (kind: string, payload: unknown) => Promise<unknown>): void
   /** Claude changed these pages (tree: the page list changed too). */
   onClaudeChanged(listener: (change: { pageIds: string[]; tree: boolean }) => void): () => void
+  /** The zoom changed (keyboard, mouse wheel or menu); 1 = 100%. */
+  onZoom(listener: (zoom: number) => void): () => void
 }
 
 export const API_METHODS = [
@@ -160,7 +166,9 @@ export const API_METHODS = [
   'claudeStatus',
   'setClaudeSettings',
   'installInClaude',
-  'claudeActivity'
+  'claudeActivity',
+  'zoom',
+  'setDatabaseInline'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 
 export type ApiMethod = (typeof API_METHODS)[number]

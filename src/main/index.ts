@@ -12,6 +12,7 @@ import { Workspace } from '@core/workspace'
 import { FILE_SCHEME } from '@core/files'
 import { IMPORTABLE } from '@core/importer'
 import { Connector } from './connector'
+import { ZOOM_STEPS } from '@shared/types'
 
 const DEV = !app.isPackaged
 const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
@@ -125,6 +126,8 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     return conn().status()
   },
   installInClaude: () => conn().installInClaude(),
+  zoom: (step) => changeZoom(step),
+  setDatabaseInline: (databaseId, inline) => ws().setDatabaseInline(databaseId, !!inline),
   claudeActivity: (limit) => ws().claudeActivity(Math.min(Math.max(Number(limit) || 100, 1), 1000)),
   exportPdf: async (pageId, variant, folder) => {
     const page = ws().getPage(pageId)
@@ -165,6 +168,19 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     ws().logEvent('pdf_export', pageId, { variant, bytes: pdf.length })
     return result.filePath
   }
+}
+
+/** One step bigger or smaller (or back to 100%); remembered in settings. */
+function changeZoom(step: 'in' | 'out' | 'reset'): number {
+  const now = ws().settings.appearance.zoom
+  let next = 1
+  if (step === 'in') next = ZOOM_STEPS.find((z) => z > now + 0.001) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1]
+  if (step === 'out') next = [...ZOOM_STEPS].reverse().find((z) => z < now - 0.001) ?? ZOOM_STEPS[0]
+  ws().setAppearance({ zoom: next })
+  ws().logEvent('zoom', null, { zoom: next })
+  mainWindow?.webContents.setZoomFactor(next)
+  mainWindow?.webContents.send('zoom', next)
+  return next
 }
 
 function conn(): Connector {
@@ -215,6 +231,16 @@ function createWindow(): void {
     }
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  // The remembered zoom; and Ctrl +/−/0 and Ctrl + mouse wheel change it (one step at a time).
+  mainWindow.webContents.on('did-finish-load', () => mainWindow?.webContents.setZoomFactor(ws().settings.appearance.zoom))
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return
+    const step = ['=', '+', 'Add'].includes(input.key) ? 'in' : ['-', '_', 'Subtract'].includes(input.key) ? 'out' : input.key === '0' ? 'reset' : null
+    if (!step) return
+    event.preventDefault()
+    changeZoom(step)
+  })
+  mainWindow.webContents.on('zoom-changed', (_event, direction) => changeZoom(direction === 'in' ? 'in' : 'out'))
 
   // The window only ever shows our own page. Web links open in the normal browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

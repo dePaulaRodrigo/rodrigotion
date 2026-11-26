@@ -33,6 +33,11 @@ const host: RodrigotionHost = {
     const fn = (_event: unknown, change: { pageIds: string[]; tree: boolean }): void => listener(change)
     ipcRenderer.on('claude-changed', fn)
     return () => ipcRenderer.removeListener('claude-changed', fn)
+  },
+  onZoom: (listener) => {
+    const fn = (_event: unknown, zoom: number): void => listener(zoom)
+    ipcRenderer.on('zoom', fn)
+    return () => ipcRenderer.removeListener('zoom', fn)
   }
 }
 
