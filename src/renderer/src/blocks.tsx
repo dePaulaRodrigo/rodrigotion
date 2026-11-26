@@ -24,6 +24,8 @@ import { bridge, useBridge } from './bridge'
 import { displayTitle, fold } from './tree'
 import QRCode from 'qrcode'
 import { PageIcon } from './icons'
+import { DatabaseView } from './database/DatabaseView'
+import { api } from './api'
 
 // ---- callout -------------------------------------------------------------
 
@@ -243,6 +245,27 @@ const PageLink = createReactBlockSpec(
   }
 )
 
+// ---- inline database -------------------------------------------------------------
+
+const InlineDatabase = createReactBlockSpec(
+  { type: 'database', propSchema: { databaseId: { default: '' } }, content: 'none' },
+  {
+    render: ({ block }) =>
+      block.props.databaseId ? (
+        <div className="db-block" contentEditable={false}>
+          <DatabaseView
+            databaseId={block.props.databaseId}
+            inline
+            onError={(m) => bridge.error(m)}
+            onExportPdfs={(ids, variant) => bridge.exportPdfs(ids, variant)}
+          />
+        </div>
+      ) : (
+        <div className="db-block empty-value">Database missing</div>
+      )
+  }
+)
+
 // ---- table of contents -------------------------------------------------------
 
 const TableOfContents = createReactBlockSpec(
@@ -314,7 +337,8 @@ export const schema = withMultiColumn(
       embed: Embed(),
       teacherNote: TeacherNote(),
       pageLink: PageLink(),
-      toc: TableOfContents()
+      toc: TableOfContents(),
+      database: InlineDatabase()
     }
   })
 )
@@ -411,6 +435,39 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       group: 'Basic blocks',
       icon: icon('↗️'),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'pageLink' })
+    },
+    {
+      title: 'Database - Inline',
+      subtext: 'A table or gallery of pages, inside this page',
+      aliases: ['database', 'db', 'table view', 'inline', 'gallery', 'database inline'],
+      group: 'Database',
+      icon: icon('🗃️'),
+      onItemClick: () => {
+        const host = bridge.get().currentPageId
+        if (!host) return
+        void api.createDatabase(host, true, '').then(
+          (d) => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id } }),
+          (e) => bridge.error(String(e))
+        )
+      }
+    },
+    {
+      title: 'Database - Full page',
+      subtext: 'A database on its own page, inside this one',
+      aliases: ['database', 'db', 'full page', 'database full page'],
+      group: 'Database',
+      icon: icon('🗂️'),
+      onItemClick: () => {
+        const host = bridge.get().currentPageId
+        void api.createDatabase(host, false, '').then(
+          (d) => {
+            insertOrUpdateBlockForSlashMenu(editor, { type: 'pageLink', props: { pageId: d.pageId } })
+            bridge.dataChanged()
+            bridge.open(d.pageId)
+          },
+          (e) => bridge.error(String(e))
+        )
+      }
     },
     {
       title: 'Callout',

@@ -107,7 +107,14 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     }
     return ws().prepareImport(files, extra)
   },
-  exportPdf: async (pageId, variant) => {
+  pickFolder: async () => {
+    if (!mainWindow) return null
+    if (process.env.RODRIGOTION_PDF_DIR) return process.env.RODRIGOTION_PDF_DIR
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Save the PDFs in…', properties: ['openDirectory', 'createDirectory'] })
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  },
+  getRow: (pageId) => ws().getRow(pageId),
+  exportPdf: async (pageId, variant, folder) => {
     const page = ws().getPage(pageId)
     if (!page || !mainWindow) throw new Error('Page not found.')
     const pdfSettings = ws().settings.pdf
@@ -123,12 +130,19 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
       footerTemplate: `<div style="${small} display:flex; justify-content:space-between;"><span>Version of ${version}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`
     })
     // Tests set RODRIGOTION_PDF_DIR to save without the dialog.
-    if (process.env.RODRIGOTION_PDF_DIR) {
+    if (process.env.RODRIGOTION_PDF_DIR && !folder) {
       const out = join(process.env.RODRIGOTION_PDF_DIR, `${variant}.pdf`)
       writeFileSync(out, pdf)
       return out
     }
     const safe = title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120)
+    if (folder) {
+      let out = join(folder, `${safe}${variant === 'teacher' ? ' (teacher)' : ''}.pdf`)
+      for (let n = 2; existsSync(out); n++) out = join(folder, `${safe}${variant === 'teacher' ? ' (teacher)' : ''} ${n}.pdf`)
+      writeFileSync(out, pdf)
+      ws().logEvent('pdf_export', pageId, { variant, bytes: pdf.length, batch: true })
+      return out
+    }
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Save PDF',
       defaultPath: join(app.getPath('documents'), `${safe}${variant === 'teacher' ? ' (teacher)' : ''}.pdf`),

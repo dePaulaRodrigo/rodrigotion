@@ -7,6 +7,10 @@ import { displayTitle } from '../tree'
 import { IconPicker } from './IconPicker'
 import { Menu, type MenuItem } from './Menu'
 import { Editor, type EditorHandle } from './Editor'
+import { DatabaseView } from '../database/DatabaseView'
+import { RowProperties } from '../database/RowProperties'
+import { api } from '../api'
+import { bridge } from '../bridge'
 import { ChevronsRight, FileDown, FileUp, History, MoreHorizontal, PageIcon, Plus, Presentation, Star, Trash2 } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
@@ -59,7 +63,7 @@ export function PageView(props: Props): React.JSX.Element {
   }, [title])
 
   return (
-    <main className="page-area">
+    <main className="page-area" data-page-id={page.id}>
       {props.presenting && (
         <button className="present-exit" onClick={props.onPresent} title="Leave presentation (F5)">
           ✕ F5
@@ -133,7 +137,7 @@ export function PageView(props: Props): React.JSX.Element {
       </div>
 
       <div className="page-scroll">
-        <div className="page">
+        <div className={`page${page.kind === 'database' ? ' page-wide' : ''}`}>
           <div className="page-header">
             {page.icon ? (
               <button
@@ -181,17 +185,23 @@ export function PageView(props: Props): React.JSX.Element {
             />
           </div>
 
-          <Editor
-            ref={editorRef}
-            pageId={page.id}
-            initialContent={page.content}
-            theme={props.theme}
-            toolbarOn={props.toolbarOn}
-            editable={!props.presenting}
-            onError={props.onError}
-          />
+          {page.isTemplate && <div className="template-banner">Template — new pages made from it start as a copy of this page.</div>}
+          {page.databaseId && <RowProperties pageId={page.id} onError={props.onError} />}
+          {page.kind === 'database' ? (
+            <FullPageDatabase pageId={page.id} onError={props.onError} />
+          ) : (
+            <Editor
+              ref={editorRef}
+              pageId={page.id}
+              initialContent={page.content}
+              theme={props.theme}
+              toolbarOn={props.toolbarOn}
+              editable={!props.presenting}
+              onError={props.onError}
+            />
+          )}
 
-          <div className="subpages">
+          {page.kind !== 'database' && !page.databaseId && (<div className="subpages">
             {props.subPages.length > 0 && <div className="subpages-label">Pages inside</div>}
             {props.subPages.map((p) => (
               <button key={p.id} className="subpage-link" onClick={() => props.onOpen(p.id)}>
@@ -204,7 +214,7 @@ export function PageView(props: Props): React.JSX.Element {
             <button className="ghost-button add-subpage" onClick={() => props.onCreate(page.id)}>
               + Add a page inside
             </button>
-          </div>
+          </div>)}
         </div>
       </div>
 
@@ -219,4 +229,13 @@ export function PageView(props: Props): React.JSX.Element {
       {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </main>
   )
+}
+
+function FullPageDatabase({ pageId, onError }: { pageId: string; onError: (m: string) => void }): React.JSX.Element | null {
+  const [databaseId, setDatabaseId] = useState<string | null>(null)
+  useEffect(() => {
+    api.databaseForPage(pageId).then((d) => setDatabaseId(d?.id ?? null), () => undefined)
+  }, [pageId])
+  if (!databaseId) return null
+  return <DatabaseView databaseId={databaseId} inline={false} onError={onError} onExportPdfs={(ids, v) => bridge.exportPdfs(ids, v)} />
 }

@@ -1,0 +1,148 @@
+// Click-through of databases (phase 3) in the built app, on a throw-away data folder.
+// Run with: npm run build && xvfb-run -a node scripts/smoke-db.mjs
+import { _electron as electron } from 'playwright-core'
+import { mkdtempSync, mkdirSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const dataDir = mkdtempSync(join(tmpdir(), 'rodrigotion-dbsmoke-'))
+const shots = process.env.SHOTS_DIR ?? join(dataDir, 'screenshots')
+const pdfDir = join(dataDir, 'pdfs')
+mkdirSync(shots, { recursive: true })
+mkdirSync(pdfDir, { recursive: true })
+
+const app = await electron.launch({
+  args: ['.', '--no-sandbox', '--disable-gpu'],
+  env: { ...process.env, RODRIGOTION_DATA_DIR: dataDir, RODRIGOTION_PDF_DIR: pdfDir }
+})
+const win = await app.firstWindow()
+win.on('pageerror', (e) => console.error('page error:', e.message))
+await win.setViewportSize({ width: 1400, height: 860 })
+const shot = async (name) => {
+  try {
+    await win.screenshot({ path: join(shots, name) })
+  } catch {
+    /* screenshots are optional */
+  }
+}
+const pop = win.locator('.popover').last()
+
+// A full-page database from the sidebar.
+await win.getByText('Your workspace is empty.').waitFor()
+await win.locator('.section-add[title="New database"]').click()
+await win.locator('.page-title').fill('Conversation Classes')
+await win.locator('.db-bar').waitFor()
+
+// Properties: Level (select), Done (checkbox), Progress (calculation).
+const addProp = async (label) => {
+  await win.locator('.db-add-prop').click()
+  await pop.locator('.block-menu-item', { hasText: new RegExp(`^\\s*${label}\\s*$`) }).click()
+}
+await addProp('Select')
+await addProp('Checkbox')
+await addProp('Checkbox')
+await addProp('Calculation')
+
+// Rename "Select" to Level.
+await win.locator('.db-th', { hasText: 'Select' }).click()
+await pop.locator('input').fill('Level')
+await pop.locator('input').press('Enter')
+
+// Three rows.
+for (const title of ['Food', 'Travel', 'Airport']) {
+  await win.locator('.db-new-main').click()
+  await win.locator('.page-title').waitFor()
+  await win.locator('.row-props').waitFor()
+  await win.locator('.page-title').fill(title)
+  await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
+  await win.locator('.db-table').waitFor()
+}
+await win.locator('.db-table td', { hasText: 'Airport' }).first().waitFor()
+
+// Level A2 for Food (creating the option), B1 for Travel.
+const cell = (row, col) =>
+  win.locator('.db-table tbody tr', { hasText: row }).locator('td').nth(col)
+const setChoice = async (row, name) => {
+  await cell(row, 2).locator('.cell').click()
+  await pop.locator('.choice-search').fill(name)
+  await pop.locator('.choice-search').press('Enter')
+  await win.locator('.db-table tbody tr', { hasText: row }).locator('.tag', { hasText: name }).waitFor()
+}
+await setChoice('Food', 'A2')
+await setChoice('Travel', 'B1')
+// Tick both boxes for Food, one for Travel: Progress 100% and 50%.
+const tick = async (row, col) => {
+  await cell(row, col).locator('input').check()
+  await win.waitForTimeout(300) // the table reloads after each change
+}
+await tick('Food', 3)
+await tick('Food', 4)
+await tick('Travel', 3)
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.progress', { hasText: '100%' }).waitFor()
+await win.locator('.db-table tbody tr', { hasText: 'Travel' }).locator('.progress', { hasText: '50%' }).waitFor()
+await shot('db-1-table.png')
+
+// Filter: Level is A2.
+await win.locator('.db-tool[title="Filter"]').click()
+await pop.getByText('Add a filter').click()
+await pop.locator('select').first().selectOption({ label: 'Level' })
+await pop.locator('select').nth(2).selectOption({ label: 'A2' })
+await win.keyboard.press('Escape')
+await win.waitForFunction(() => document.querySelectorAll('.db-table tbody tr').length === 1)
+// Sort by title instead, after clearing the filter.
+await win.locator('.db-tool[title="Filter"]').click()
+await pop.locator('.line-remove').click()
+await win.keyboard.press('Escape')
+await win.locator('.db-th', { hasText: 'Name' }).click()
+await pop.getByText('Sort ascending').click()
+await win.waitForFunction(() => document.querySelector('.db-table tbody tr td:nth-child(2)')?.textContent?.includes('Airport'))
+
+// Gallery view.
+await win.locator('.db-tab-add').click()
+await pop.locator('.block-menu-item', { hasText: 'Gallery' }).click()
+await win.locator('.db-card', { hasText: 'Food' }).waitFor()
+await shot('db-2-gallery.png')
+await win.locator('.db-tab', { hasText: 'Table' }).click()
+
+// A template with an inline database (the monthly checklist), then a row from it.
+await win.locator('.db-new-more').click()
+await pop.getByText('New template').click()
+await win.locator('.template-banner').waitFor()
+await win.locator('.page-title').fill('Lesson template')
+await win.locator('.page-title').press('Enter')
+await win.keyboard.type('/database inline')
+await win.locator('.bn-suggestion-menu-item').first().waitFor()
+await win.keyboard.press('Enter')
+await win.locator('.db-inline-title').waitFor()
+await win.locator('.db-inline-title').fill('Checklist')
+await win.locator('.db-inline-title').press('Enter')
+await shot('db-3-template.png')
+await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
+await win.locator('.db-new-more').click()
+await pop.locator('.block-menu-item', { hasText: 'Lesson template' }).click()
+await win.locator('.db-inline-title').waitFor()
+const titleOfCopy = await win.locator('.db-inline-title').inputValue()
+if (titleOfCopy !== 'Checklist') throw new Error('template database not copied: ' + titleOfCopy)
+await win.locator('.page-title').fill('Restaurant')
+await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
+await win.locator('.db-table td', { hasText: 'Restaurant' }).first().waitFor()
+
+// Batch PDFs: select two rows, export.
+await win.locator('.db-table tbody tr', { hasText: 'Food' }).locator('.db-select input').check()
+await win.locator('.db-table tbody tr', { hasText: 'Travel' }).locator('.db-select input').check()
+await win.getByText('Export 2 PDFs').click()
+await pop.getByText('Student PDFs').click()
+await win.getByText(/2 PDFs saved/).waitFor({ timeout: 30000 })
+const pdfs = readdirSync(pdfDir).sort()
+console.log('batch pdfs:', pdfs.join(', '))
+if (!pdfs.includes('Food.pdf') || !pdfs.includes('Travel.pdf')) throw new Error('batch export failed')
+
+// Dark mode look.
+await win.keyboard.press('Control+,')
+await win.locator('.choice', { hasText: 'Dark' }).click()
+await win.keyboard.press('Escape')
+await win.locator('.crumb', { hasText: 'Conversation Classes' }).click().catch(() => {})
+await win.locator('.db-table').waitFor()
+await shot('db-4-dark.png')
+await app.close()
+console.log('database smoke test passed; screenshots in', shots)

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
+import { Table2 } from 'lucide-react'
 import { ChevronRight, ChevronsLeft, Download, FileUp, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Star, Trash2 } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
@@ -19,6 +20,7 @@ export interface SidebarActions {
   openTrash: () => void
   openSettings: () => void
   importPages: (parentId: string | null) => void
+  createDatabase: (parentId: string | null) => void
   openDataFolder: () => void
   backupNow: () => void
   hide: () => void
@@ -57,6 +59,7 @@ export function Sidebar(props: Props): React.JSX.Element {
         },
         { label: 'Rename', icon: <Pencil {...LI} />, onClick: () => setRenaming(page.id) },
         { label: 'Add a sub-page', icon: <Plus {...LI} />, onClick: () => actions.create(page.id) },
+        { label: 'Add a database inside', icon: <Table2 {...LI} />, onClick: () => actions.createDatabase(page.id) },
         { label: 'Import pages into this one…', icon: <FileUp {...LI} />, onClick: () => actions.importPages(page.id) },
         'divider',
         { label: 'Move to trash', icon: <Trash2 {...LI} />, danger: true, onClick: () => actions.trash(page.id) }
@@ -260,6 +263,9 @@ export function Sidebar(props: Props): React.JSX.Element {
         >
           <div className="sidebar-section">
             Pages
+            <button className="section-add" title="New database" onClick={() => actions.createDatabase(null)}>
+              <Table2 {...LI} />
+            </button>
             <button className="section-add" title="New page" onClick={() => actions.create(null)}>
               <Plus {...LI} />
             </button>

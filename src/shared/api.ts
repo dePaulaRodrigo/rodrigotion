@@ -7,6 +7,7 @@ import type {
   CalculationKind,
   Database,
   DatabaseQuery,
+  DatabaseRow,
   DatabaseSummary,
   DatabaseViewDef,
   PropertyDef,
@@ -82,7 +83,11 @@ export interface RodrigotionApi {
    */
   /** Asks which files to import and reads them. Empty if cancelled. */
   pickImportFiles(): Promise<ImportedDoc[]>
-  exportPdf(pageId: string, variant: 'teacher' | 'student'): Promise<string | null>
+  exportPdf(pageId: string, variant: 'teacher' | 'student', folder?: string | null): Promise<string | null>
+  /** Asks for a folder (for batch PDF export). Null if cancelled. */
+  pickFolder(): Promise<string | null>
+  /** A database row (or template) with its database, for the page's property list. */
+  getRow(pageId: string): Promise<{ database: Database; row: DatabaseRow } | null>
 }
 
 export const API_METHODS = [
@@ -123,6 +128,8 @@ export const API_METHODS = [
   'backupNow',
   'openDataFolder',
   'exportPdf',
+  'pickFolder',
+  'getRow',
   'pickImportFiles'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 

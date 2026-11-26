@@ -12,6 +12,7 @@ import type {
   CalculationKind,
   Database,
   DatabaseQuery,
+  DatabaseRow,
   DatabaseSummary,
   DatabaseViewDef,
   PropertyDef,
@@ -257,6 +258,13 @@ export class Workspace {
     const page = this.databases.createRow(databaseId, init)
     this.events.log('row_create', page.id, { databaseId, template: init.templateId ?? null }, actor)
     return page
+  }
+
+  getRow(pageId: string): { database: Database; row: DatabaseRow } | null {
+    const page = this.pages.get(pageId)
+    if (!page?.databaseId) return null
+    const d = this.databases.find(page.databaseId)
+    return d ? { database: d, row: this.databases.toRow(d, page) } : null
   }
 
   createTemplate(databaseId: string): Page {

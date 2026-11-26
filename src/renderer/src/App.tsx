@@ -13,7 +13,7 @@ import { QuickFind } from './components/QuickFind'
 import { SettingsPanel } from './components/SettingsPanel'
 import { HistoryPanel } from './components/HistoryPanel'
 import { useAppearance } from './useAppearance'
-import { bridge } from './bridge'
+import { bridge, useDataVersion } from './bridge'
 import { importDocs } from './importer'
 import { ChevronsRight } from './icons'
 
@@ -152,6 +152,43 @@ export function App(): React.JSX.Element {
     [page, flushTitles, showError]
   )
 
+  /** Several pages to PDF, one file each, into a folder chosen once. */
+  const exportPdfs = useCallback(
+    async (ids: string[], variant: 'student' | 'teacher') => {
+      const folder = await api.pickFolder()
+      if (!folder) return
+      flushTitles()
+      const root = document.documentElement
+      const theme = root.dataset.theme
+      let done = 0
+      try {
+        for (const id of ids) {
+          setToast(`Exporting ${done + 1} of ${ids.length}…`)
+          setCurrentId(id)
+          // Wait until that page is on screen and its images have loaded.
+          for (let i = 0; i < 50; i++) {
+            await new Promise((r) => setTimeout(r, 100))
+            if (document.querySelector(`[data-page-id="${id}"] .bn-editor`)) break
+          }
+          await new Promise((r) => setTimeout(r, 400))
+          root.dataset.theme = 'light'
+          root.dataset.print = variant
+          await api.exportPdf(id, variant, folder)
+          delete root.dataset.print
+          root.dataset.theme = theme
+          done++
+        }
+        setToast(`${done} PDF${done === 1 ? '' : 's'} saved in ${folder}`)
+      } catch (e) {
+        showError(errorMessage(e))
+      } finally {
+        root.dataset.theme = theme
+        delete root.dataset.print
+      }
+    },
+    [flushTitles, showError]
+  )
+
   // ---- opening pages ------------------------------------------------------
   useEffect(() => {
     store('lastPage', currentId)
@@ -284,6 +321,12 @@ export function App(): React.JSX.Element {
     openTrash: () => setPanel('trash'),
     openSettings: () => setPanel('settings'),
     importPages: (parentId) => void importPages(parentId),
+    createDatabase: (parentId) =>
+      void attempt(async () => {
+        const d = await api.createDatabase(parentId, false, '')
+        if (parentId) toggle(parentId, true)
+        setCurrentId(d.pageId)
+      }),
     openDataFolder: () => void api.openDataFolder(),
     backupNow: () =>
       void api.backupNow().then(
@@ -324,6 +367,13 @@ export function App(): React.JSX.Element {
   // Editor blocks (page links, "/page") read pages and open/create them through the bridge.
   useEffect(() => bridge.update({ pages, currentPageId: currentId }), [pages, currentId])
   bridge.open = open
+  bridge.error = showError
+  bridge.exportPdfs = (ids, variant) => void exportPdfs(ids, variant)
+  // Database changes (a new full-page database, renamed rows) can change the sidebar.
+  const dataVersion = useDataVersion()
+  useEffect(() => {
+    if (dataVersion > 0) void refresh()
+  }, [dataVersion, refresh])
   bridge.createPage = async (parentId) => {
     try {
       const p = await api.createPage(parentId)
@@ -355,13 +405,17 @@ export function App(): React.JSX.Element {
       {currentId && page?.id !== currentId ? (
         // The page that was clicked is still loading: show nothing rather than the old one.
         <main className="page-area" />
-      ) : page && current ? (
+      ) : page ? (
         <PageView
           key={`${page.id}:${reloadKey}`}
           page={page}
-          trail={ancestry(pages, page.id)}
+          trail={
+            current
+              ? ancestry(pages, page.id)
+              : [...ancestry(pages, page.parentId), { id: page.id, parentId: page.parentId, title: page.title, icon: page.icon, position: 0, favorite: false }]
+          }
           subPages={children.get(page.id) ?? []}
-          favorite={current.favorite}
+          favorite={current?.favorite ?? false}
           sidebarHidden={sidebarHidden}
           onShowSidebar={toggleSidebar}
           onOpen={open}
