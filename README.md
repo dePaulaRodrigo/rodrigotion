@@ -9,6 +9,16 @@ the Claude project.
 
 ## Status
 
+**v0.4.1** — Notion import, checked against a real export
+
+- Databases linked inside a page come in as inline databases in that page
+- Notion's Progress formula becomes the app's Progress calculation (it keeps
+  counting the ticked boxes)
+- A Status column comes in as a real Status column; choices like levels are
+  listed in order (A1, A2, B1…)
+- A linked view of a database kept elsewhere in Notion becomes a short note
+  saying what to import
+
 **v0.4.0 — Claude connector** (first part of phase 5, built before the rest of phase 4)
 
 - Claude (the desktop app, and chats linked to this computer) can list,

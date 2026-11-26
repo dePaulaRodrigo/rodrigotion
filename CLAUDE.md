@@ -28,7 +28,7 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 - New settings: add to `Settings` and `DEFAULT_SETTINGS`; old files keep working.
 - Record usage events for new user actions (`EventType` in `src/shared/types.ts`).
 - Before pushing: `npm run typecheck`, `npm test`, `npm run build`,
-  `xvfb-run -a npm run smoke`, `smoke:db` and `smoke:claude`.
+  `xvfb-run -a npm run smoke`, `smoke:db`, `smoke:claude` and `smoke:notion`.
 - Anything Claude can do goes through ClaudeConnector, which checks access;
   never add a connector path that writes without requireWrite.
 - Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
@@ -55,7 +55,16 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    Tests: tests/databases.test.ts, scripts/smoke-db.mjs.
 4. Notion import — started (v0.3.1): relation columns linked across imported
    databases (renderer/importer.ts linkRelations), emoji icons from HTML.
-   Still to do: check against Rodrigo's real export; image icons/covers.
+   v0.4.1 (from his first real export, a student page in Markdown & CSV):
+   a CSV linked from a page's body is imported as an inline database there
+   (Notion's folder name lacks the page id, so the link is the clue); a "50%"
+   column matching the ticked share of the checkboxes becomes the Progress
+   calculation; a select column named Status becomes a status column; select
+   options in natural order; notion.com links (linked views of databases kept
+   elsewhere) become a gray note. Test: scripts/smoke-notion.mjs.
+   Still to do: his "2026" class log (a linked view; the source database must
+   be exported separately), combining HTML (page bodies) with CSV (databases),
+   image icons/covers.
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built
    before finishing phase 4 so Claude can look at imported pages:
    core/claude/connector.ts (tools; every write: requireWrite → host.beforeWrite

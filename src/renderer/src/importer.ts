@@ -345,16 +345,20 @@ async function importDatabase(
   rowDocs: ImportedDoc[],
   parentId: string | null,
   rowIds: Map<string, string>,
-  pending: PendingRelation[]
-): Promise<string> {
+  pending: PendingRelation[],
+  inline = false
+): Promise<{ pageId: string; databaseId: string }> {
   const table = parseCsv(csv.text ?? '')
   const header = table[0] ?? ['Name']
   const body = table.slice(1)
-  const database = await api.createDatabase(parentId, false, csv.title)
-  await api.updatePage(database.pageId, { title: csv.title })
+  // An inline database sits in its page (Notion's "Untitled" ones get no title).
+  const title = inline && csv.title === 'Untitled' ? '' : csv.title
+  const database = await api.createDatabase(parentId, inline, title)
+  if (!inline) await api.updatePage(database.pageId, { title })
   const titleCol = 0
   const propIds: (string | null)[] = []
-  const types: Guess[] = []
+  const types: (Guess | 'status')[] = []
+  const statusOptions = new Map<string, string>()
   // A column whose values all link to exported pages is a relation (linked at the end).
   const relationCols = new Set<number>()
   for (let c = 1; c < header.length; c++) {
@@ -362,6 +366,18 @@ async function importDatabase(
     if (filled.length > 0 && filled.every((v) => relationKeys(v, csv.key) !== null)) relationCols.add(c)
   }
   const relationLinks = new Map<number, Map<string, string[]>>()
+  const guesses = header.map((_, c) => guessType(body.map((r) => r[c] ?? '')))
+  const checkboxCols = guesses.map((g, c) => (c > 0 && g === 'checkbox' && !relationCols.has(c) ? c : -1)).filter((c) => c >= 0)
+  /** Notion's Progress formula exported as "50%": the share of ticked boxes in each row. */
+  const isProgress = (c: number): boolean => {
+    const cells = body.map((r) => (r[c] ?? '').trim())
+    if (checkboxCols.length === 0 || !cells.some(Boolean) || !cells.every((v) => v === '' || /^\d+(\.\d+)?%$/.test(v))) return false
+    return body.every((r, i) => {
+      if (cells[i] === '') return true
+      const ticked = checkboxCols.filter((k) => /^(yes|true)$/i.test((r[k] ?? '').trim())).length
+      return Math.abs(parseFloat(cells[i]) - (100 * ticked) / checkboxCols.length) < 1
+    })
+  }
   for (let c = 0; c < header.length; c++) {
     if (relationCols.has(c)) {
       propIds.push(null)
@@ -378,16 +394,44 @@ async function importDatabase(
       if (header[c].trim() && header[c].trim() !== 'Name') await api.updateProperty(database.id, 'title', { name: header[c].trim() })
       continue
     }
-    const type = guessType(body.map((r) => r[c] ?? ''))
-    const prop = await api.addProperty(database.id, type, header[c].trim() || `Column ${c + 1}`, {})
+    const name = header[c].trim() || `Column ${c + 1}`
+    if (guesses[c] === 'number' && isProgress(c)) {
+      // Becomes the app's own Progress calculation, so it keeps counting the boxes.
+      await api.addProperty(database.id, 'calculation', name, { calculation: 'checkedShare' })
+      propIds.push(null)
+      types.push('text')
+      continue
+    }
+    // Notion's Status column (its values are Not started / In progress / Done and the like).
+    const type = guesses[c] === 'select' && /^status$/i.test(name) ? 'status' : guesses[c]
+    const prop = await api.addProperty(database.id, type, name, {})
+    if (type === 'number' && body.some((r) => (r[c] ?? '').trim().endsWith('%'))) {
+      await api.updateProperty(database.id, prop.id, { numberFormat: 'percent' })
+    }
     propIds.push(prop.id)
     types.push(type)
+    if (type === 'status') {
+      for (const o of prop.options ?? []) statusOptions.set(`${prop.id}|${o.name.toLowerCase()}`, o.id)
+    }
   }
-  const optionIds = new Map<string, string>()
+  const optionIds = new Map<string, string>(statusOptions)
   const option = async (propId: string, name: string): Promise<string> => {
     const key = `${propId}|${name.toLowerCase()}`
     if (!optionIds.has(key)) optionIds.set(key, (await api.addOption(database.id, propId, name)).id)
     return optionIds.get(key)!
+  }
+  // Choices are listed in natural order (A1, A2, B1…), not in the order rows mention them.
+  for (let c = 0; c < header.length; c++) {
+    const id = propIds[c]
+    if (!id || id === 'title' || (types[c] !== 'select' && types[c] !== 'multiSelect')) continue
+    const names = new Set<string>()
+    for (const r of body) {
+      const raw = (r[c] ?? '').trim()
+      if (!raw) continue
+      for (const n of types[c] === 'multiSelect' ? raw.split(/,\s*/) : [raw]) if (n) names.add(n)
+    }
+    const sorted = [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+    for (const n of sorted) await option(id, n)
   }
   const byTitle = new Map(rowDocs.map((d) => [d.title.toLowerCase(), d]))
   for (const r of body) {
@@ -415,6 +459,7 @@ async function importDatabase(
           value = parseDate(raw)
           break
         case 'select':
+        case 'status':
           value = await option(id, raw)
           break
         case 'multiSelect':
@@ -445,7 +490,32 @@ async function importDatabase(
       await saveBlocks(page.id, clean)
     }
   }
-  return database.pageId
+  return { pageId: database.pageId, databaseId: database.id }
+}
+
+/** "Folder/Name%20id.csv" in a page at `pageKey` → the CSV's import key. */
+function linkedKey(href: string, pageKey: string, ext: string): string | null {
+  if (/^[a-z]+:/i.test(href) || !href.toLowerCase().endsWith(`.${ext}`)) return null
+  let path = href
+  try {
+    path = decodeURIComponent(href)
+  } catch {
+    /* keep */
+  }
+  const dir = pageKey.includes('/') ? pageKey.slice(0, pageKey.lastIndexOf('/') + 1) : ''
+  const parts: string[] = []
+  for (const seg of (dir + path).split('/')) {
+    if (seg === '..') parts.pop()
+    else if (seg && seg !== '.') parts.push(seg)
+  }
+  return parts.join('/').slice(0, -(ext.length + 1))
+}
+
+/** A paragraph that is only a link: its address. */
+function soleLink(b: AnyBlock): string | null {
+  if (b.type !== 'paragraph' || !Array.isArray(b.content)) return null
+  const parts = (b.content as { type?: string; href?: string; text?: string }[]).filter((n) => !(n.type === 'text' && !n.text?.trim()))
+  return parts.length === 1 && parts[0].type === 'link' && parts[0].href ? parts[0].href : null
 }
 
 /** Creates pages for the imported documents. Returns the id of the first page made. */
@@ -465,22 +535,52 @@ export async function importDocs(input: ImportedDoc[], parentId: string | null):
   const isRow = (d: ImportedDoc): boolean => !!d.parentKey && csvKeys.has(d.parentKey) && d.kind !== 'csv'
   const rowIds = new Map<string, string>()
   const pending: PendingRelation[] = []
+  // A database linked from a page's body sits inline in that page, as it did in Notion.
+  const csvByKey = new Map(docs.filter((d) => d.kind === 'csv').map((d) => [d.key, d]))
+  const inlineCsv = new Set<string>()
+  for (const d of docs) {
+    if (d.kind !== 'markdown' || !d.text) continue
+    for (const m of d.text.matchAll(/^\s*\[[^\]]*\]\(([^)\s]+\.csv)\)\s*$/gim)) {
+      const k = linkedKey(m[1], d.key, 'csv')
+      if (k && csvByKey.has(k)) inlineCsv.add(k)
+    }
+  }
   for (const doc of docs) {
     if (isRow(doc)) continue
+    if (doc.kind === 'csv' && inlineCsv.has(doc.key)) continue
     const parent = (doc.parentKey && pageIds.get(doc.parentKey)) || parentId
     if (doc.kind === 'csv') {
-      const pageId = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent, rowIds, pending)
+      const { pageId } = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent, rowIds, pending)
       pageIds.set(doc.key, pageId)
       first ??= pageId
       count++
       continue
     }
-    const { title, blocks, icon } = await toBlocks(doc)
+    const { title, blocks: raw, icon } = await toBlocks(doc)
     const page = await api.createPage(parent, title || doc.title)
     if (icon) await api.updatePage(page.id, { icon })
     pageIds.set(doc.key, page.id)
     first ??= page.id
     count++
+    const blocks: AnyBlock[] = []
+    for (const b of raw) {
+      const href = soleLink(b)
+      const csvKey = href ? linkedKey(href, doc.key, 'csv') : null
+      const csv = csvKey && inlineCsv.has(csvKey) ? csvByKey.get(csvKey) : undefined
+      if (csv && !pageIds.has(csv.key)) {
+        const d = await importDatabase(csv, docs.filter((x) => isRow(x) && x.parentKey === csv.key), page.id, rowIds, pending, true)
+        pageIds.set(csv.key, page.id)
+        blocks.push({ type: 'database', props: { databaseId: d.databaseId } })
+      } else if (href && /^https?:\/\/([\w-]+\.)?notion\.(so|site|com)\//i.test(href)) {
+        // A linked view of a database stored elsewhere in Notion: say what's missing.
+        const name = plainText(b.content).trim() || 'A database'
+        blocks.push({
+          type: 'paragraph',
+          props: { textColor: 'gray' },
+          content: [{ type: 'text', text: `🔗 "${name}" was a view of a database kept elsewhere in Notion, so it wasn't in this export. Import that database, then add it here with /database.`, styles: {} }]
+        })
+      } else blocks.push(b)
+    }
     await saveBlocks(page.id, blocks)
   }
   await linkRelations(pending, rowIds, pageIds)
