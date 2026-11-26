@@ -11,6 +11,7 @@ import { PageView } from './components/PageView'
 import { TrashPanel } from './components/TrashPanel'
 import { QuickFind } from './components/QuickFind'
 import { SettingsPanel } from './components/SettingsPanel'
+import { HistoryPanel } from './components/HistoryPanel'
 import { useAppearance } from './useAppearance'
 
 const SAVE_DELAY = 300
@@ -39,7 +40,9 @@ export function App(): React.JSX.Element {
   const [page, setPage] = useState<Page | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remember<string[]>('expanded', [])))
   const [sidebarHidden, setSidebarHidden] = useState(() => remember('sidebarHidden', false))
-  const [panel, setPanel] = useState<'find' | 'trash' | 'settings' | null>(null)
+  const [panel, setPanel] = useState<'find' | 'trash' | 'settings' | 'history' | null>(null)
+  /** Bumped to reload the open page from disk (after restoring a version). */
+  const [reloadKey, setReloadKey] = useState(0)
   const [appearance, setAppearance] = useState<Appearance | null>(null)
   const theme = useAppearance(appearance)
   const [toolbarOn, setToolbarOn] = useState<'rightclick' | 'shortcut' | 'selection'>('rightclick')
@@ -267,7 +270,7 @@ export function App(): React.JSX.Element {
         <main className="page-area" />
       ) : page && current ? (
         <PageView
-          key={page.id}
+          key={`${page.id}:${reloadKey}`}
           page={page}
           trail={ancestry(pages, page.id)}
           subPages={children.get(page.id) ?? []}
@@ -285,6 +288,10 @@ export function App(): React.JSX.Element {
           onCreate={(parentId) => void create(parentId)}
           onFavorite={actions.favorite}
           onTrash={actions.trash}
+          onHistory={() => {
+            flushTitles()
+            setPanel('history')
+          }}
           theme={theme}
           toolbarOn={toolbarOn}
           onError={showError}
@@ -310,6 +317,21 @@ export function App(): React.JSX.Element {
       {panel === 'find' && <QuickFind pages={pages} onOpen={open} onClose={() => setPanel(null)} />}
       {panel === 'trash' && (
         <TrashPanel onClose={() => setPanel(null)} onChanged={() => void refresh()} onError={showError} />
+      )}
+      {panel === 'history' && page && (
+        <HistoryPanel
+          pageId={page.id}
+          onClose={() => setPanel(null)}
+          onError={showError}
+          onRestored={() => {
+            void api.getPage(page.id).then((p) => {
+              if (p) setPage(p)
+              setReloadKey((k) => k + 1)
+            })
+            void refresh()
+            setToast('Version restored')
+          }}
+        />
       )}
       {panel === 'settings' && appearance && (
         <SettingsPanel

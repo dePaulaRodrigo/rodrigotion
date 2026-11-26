@@ -48,6 +48,25 @@ export interface SearchResult {
   inTitle: boolean
 }
 
+/** Why a history entry was made. */
+export type HistoryReason = 'baseline' | 'edit' | 'restore' | 'claude'
+
+export interface HistoryEntry {
+  id: number
+  pageId: string
+  ts: number
+  actor: Actor
+  reason: HistoryReason
+  title: string
+  icon: string | null
+}
+
+export interface HistoryVersion extends HistoryEntry {
+  content: string | null
+  /** The entry before this one, to show what changed. */
+  previousContent: string | null
+}
+
 export interface PageUpdate {
   title?: string
   icon?: string | null
@@ -64,6 +83,8 @@ export type EventType =
   | 'page_edit'
   | 'search'
   | 'file_upload'
+  | 'history_view'
+  | 'history_restore'
   | 'page_rename'
   | 'page_icon'
   | 'page_move'

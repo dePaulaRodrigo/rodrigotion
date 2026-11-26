@@ -40,6 +40,10 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   updatePage: (id, update) => ws().updatePage(id, update),
   savePageContent: (id, json) => ws().savePageContent(id, json),
   search: (query) => ws().search(query),
+  listHistory: (pageId) => ws().listHistory(pageId),
+  getHistoryVersion: (entryId) => ws().getHistoryVersion(entryId),
+  restoreHistory: (entryId) => ws().restoreHistory(entryId),
+  endEditingSession: (pageId) => ws().endEditingSession(pageId),
   uploadFile: (name, data, pageId) => {
     const file = ws().storeFile(String(name), new Uint8Array(data), pageId ?? null)
     return { url: file.url, kind: file.kind }
@@ -182,6 +186,14 @@ if (!app.requestSingleInstanceLock()) {
     createWindow()
     void runMaintenance()
     setInterval(() => void runMaintenance(), MAINTENANCE_EVERY)
+    // A page nobody has typed in for a minute gets its history entry.
+    setInterval(() => {
+      try {
+        workspace?.history.snapshotIdle()
+      } catch (err) {
+        console.error('History snapshot failed:', err)
+      }
+    }, 15_000)
   })
 
   app.on('window-all-closed', () => app.quit())

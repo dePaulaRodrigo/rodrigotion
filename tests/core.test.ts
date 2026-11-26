@@ -304,3 +304,72 @@ describe('files', () => {
     expect(() => ws.storeFile('x.png', new Uint8Array())).toThrow()
   })
 })
+
+describe('history', () => {
+  const body = (text: string) =>
+    JSON.stringify([{ type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children: [] }])
+
+  it('records an entry after a minute without typing, and on leaving the page', () => {
+    const p = ws.createPage(null, 'Lesson')
+    ws.savePageContent(p.id, body('one'))
+    clock += 30_000
+    ws.savePageContent(p.id, body('one two'))
+    expect(ws.history.snapshotIdle()).toBe(0)
+    clock += 61_000
+    expect(ws.history.snapshotIdle()).toBe(1)
+
+    ws.savePageContent(p.id, body('one two three'))
+    ws.endEditingSession(p.id)
+    const list = ws.listHistory(p.id)
+    // baseline (title only) + two editing sessions
+    expect(list.map((e) => e.reason)).toEqual(['edit', 'edit', 'baseline'])
+    expect(ws.getHistoryVersion(list[0].id)?.previousContent).toBe(body('one two'))
+  })
+
+  it('restores a version as a new entry, keeping the old ones', () => {
+    const p = ws.createPage(null, 'Lesson')
+    ws.savePageContent(p.id, body('first'))
+    ws.endEditingSession(p.id)
+    const first = ws.listHistory(p.id)[0]
+    ws.updatePage(p.id, { title: 'Renamed' })
+    ws.savePageContent(p.id, body('second'))
+    ws.endEditingSession(p.id)
+
+    const restored = ws.restoreHistory(first.id)
+    expect(restored.content).toBe(body('first'))
+    expect(restored.title).toBe('Lesson')
+    const reasons = ws.listHistory(p.id).map((e) => e.reason)
+    expect(reasons[0]).toBe('restore')
+    expect(reasons).toHaveLength(4)
+  })
+
+  it('cannot be edited, and is cleaned up after 30 days (keeping the newest)', () => {
+    const p = ws.createPage(null, 'Lesson')
+    ws.savePageContent(p.id, body('a'))
+    ws.endEditingSession(p.id)
+    ws.savePageContent(p.id, body('b'))
+    ws.endEditingSession(p.id)
+    expect(() => ws.db.exec("UPDATE page_history SET title = 'hacked'")).toThrow(/cannot be changed/)
+    clock += 31 * DAY
+    ws.history.purge(30)
+    expect(ws.listHistory(p.id)).toHaveLength(1)
+  })
+
+  it("records Claude's change separately so it can be undone", () => {
+    const p = ws.createPage(null, 'Worksheet')
+    ws.savePageContent(p.id, body('mine'))
+    ws.claudeChange(p.id, () => ws.savePageContent(p.id, body('claude wrote this'), 'claude'))
+    const list = ws.listHistory(p.id)
+    expect(list[0].actor).toBe('claude')
+    expect(ws.getHistoryVersion(list[1].id)?.content).toBe(body('mine'))
+  })
+
+  it('goes away with a page deleted forever', () => {
+    const p = ws.createPage(null, 'x')
+    ws.savePageContent(p.id, body('a'))
+    ws.endEditingSession(p.id)
+    ws.trashPage(p.id)
+    ws.deleteForever(p.id)
+    expect(ws.listHistory(p.id)).toEqual([])
+  })
+})

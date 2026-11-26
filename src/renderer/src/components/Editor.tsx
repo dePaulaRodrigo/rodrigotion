@@ -12,10 +12,14 @@ import { api, errorMessage } from '../api'
 import { editorOptions, schema, slashMenuItems } from '../blocks'
 
 const SAVE_DELAY = 400
+/** Even while typing non-stop, save at least this often. */
+const SAVE_AT_LEAST_EVERY = 2000
 
 export interface EditorHandle {
   /** Puts the cursor at the start of the page body. */
   focusStart: () => void
+  /** Saves now if there are unsaved changes. */
+  flush: () => void
 }
 
 interface Props {
@@ -57,12 +61,14 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       const first = editor.document[0]
       if (first) editor.setTextCursorPosition(first, 'start')
       editor.focus()
-    }
+    },
+    flush: () => save.current()
   }))
 
   // ---- saving -------------------------------------------------------------
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dirty = useRef(false)
+  const dirtySince = useRef(0)
 
   const save = useRef(() => {})
   save.current = () => {
@@ -78,7 +84,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     window.addEventListener('beforeunload', flush)
     return () => {
       window.removeEventListener('beforeunload', flush)
-      flush() // leaving the page
+      flush() // leaving the page: save, then let history record the session
+      void api.endEditingSession(pageId)
     }
   }, [])
 
@@ -154,9 +161,11 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         formattingToolbar={props.toolbarOn === 'selection'}
         slashMenu={false}
         onChange={() => {
+          if (!dirty.current) dirtySince.current = Date.now()
           dirty.current = true
           if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => save.current(), SAVE_DELAY)
+          if (Date.now() - dirtySince.current > SAVE_AT_LEAST_EVERY) save.current()
+          else timer.current = setTimeout(() => save.current(), SAVE_DELAY)
         }}
       >
         <SuggestionMenuController

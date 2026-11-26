@@ -20,6 +20,7 @@ interface Props {
   onCreate: (parentId: string | null) => void
   onFavorite: (id: string, favorite: boolean) => void
   onTrash: (id: string) => void
+  onHistory: (id: string) => void
   favorite: boolean
   theme: 'light' | 'dark'
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
@@ -87,6 +88,14 @@ export function PageView(props: Props): React.JSX.Element {
                 y: r.bottom + 4,
                 items: [
                   { label: 'Add a sub-page', icon: '+', onClick: () => props.onCreate(page.id) },
+                  {
+                    label: 'Page history',
+                    icon: '🕘',
+                    onClick: () => {
+                      editorRef.current?.flush()
+                      props.onHistory(page.id)
+                    }
+                  },
                   'divider',
                   { label: 'Move to trash', icon: '🗑', danger: true, onClick: () => props.onTrash(page.id) }
                 ]

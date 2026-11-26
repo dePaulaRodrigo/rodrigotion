@@ -54,6 +54,23 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE pages ADD COLUMN page_text TEXT NOT NULL DEFAULT '';
   ALTER TABLE pages ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+  `,
+  // 3: 30-day change history (see history.ts)
+  `
+  CREATE TABLE page_history (
+    id      INTEGER PRIMARY KEY,
+    page_id TEXT NOT NULL,
+    ts      INTEGER NOT NULL,
+    actor   TEXT NOT NULL,
+    reason  TEXT NOT NULL,
+    title   TEXT NOT NULL,
+    icon    TEXT,
+    content TEXT
+  );
+  CREATE INDEX page_history_page ON page_history(page_id, ts);
+  -- Entries can't be changed once written; only the clean-up deletes them.
+  CREATE TRIGGER page_history_no_update BEFORE UPDATE ON page_history
+  BEGIN SELECT RAISE(ABORT, 'History entries cannot be changed.'); END;
   `
 ]
 

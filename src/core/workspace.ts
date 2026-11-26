@@ -9,6 +9,8 @@ import type {
   Actor,
   Appearance,
   BackupInfo,
+  HistoryEntry,
+  HistoryVersion,
   EventType,
   Page,
   PageSummary,
@@ -23,6 +25,7 @@ import { EventLog } from './events'
 import { Backups } from './backups'
 import { loadSettings, saveSettings } from './settings'
 import { FileStore, type StoredFile } from './files'
+import { History } from './history'
 
 export interface WorkspaceOptions {
   /** Replaceable clock, for tests. */
@@ -35,6 +38,7 @@ export class Workspace {
   readonly events: EventLog
   readonly backups: Backups
   readonly files: FileStore
+  readonly history: History
   settings: Settings
   /** Last time a 'page_edit' event was logged per page, so typing doesn't flood the log. */
   private lastEditLog = new Map<string, number>()
@@ -48,6 +52,10 @@ export class Workspace {
     this.db = openDatabase(join(dataDir, 'workspace.db'))
     this.pages = new PageStore(this.db, now)
     this.files = new FileStore(join(dataDir, 'files'))
+    this.history = new History(this.db, now, (id) => {
+      const p = this.pages.get(id)
+      return p ? { title: p.title, icon: p.icon, content: p.content } : null
+    })
     this.events = new EventLog(this.db, now)
     this.events.enabled = this.settings.stats.recording
     this.backups = new Backups(
@@ -65,12 +73,15 @@ export class Workspace {
   }
 
   close(): void {
+    this.history.flushAll()
     this.db.close()
   }
 
   /** Clean-up that runs at start-up and every few hours. */
   async maintenance(): Promise<{ purged: string[]; compacted: number; backups: BackupInfo[] }> {
     const purged = this.pages.purgeTrash(this.settings.trash.days)
+    for (const id of purged) this.history.deletePage(id)
+    this.history.purge(this.settings.history.days)
     const compacted = this.events.compact(this.settings.stats.rawEventDays)
     const backups = await this.backups.runIfDue()
     for (const b of backups) this.events.log('backup', null, { kind: b.kind, name: b.name })
@@ -95,6 +106,7 @@ export class Workspace {
 
   updatePage(id: string, update: PageUpdate, actor: Actor = 'user'): Page {
     const before = this.pages.get(id)
+    if (before && (update.title !== undefined || update.icon !== undefined)) this.history.beforeChange(id, actor)
     const page = this.pages.update(id, update)
     if (update.title !== undefined && before && before.title !== page.title) {
       this.events.log('page_rename', id, null, actor)
@@ -112,6 +124,7 @@ export class Workspace {
     } catch {
       throw new Error('Page content must be valid JSON.')
     }
+    this.history.beforeChange(id, actor)
     this.pages.setContent(id, json)
     const t = this.now()
     const last = this.lastEditLog.get(id) ?? 0
@@ -159,8 +172,51 @@ export class Workspace {
   }
 
   deleteForever(id: string): void {
+    const ids = (this.db.prepare('SELECT id FROM pages WHERE trash_root = ?').all(id) as { id: string }[]).map((r) => r.id)
     const count = this.pages.deleteForever(id)
+    for (const pid of ids) this.history.deletePage(pid)
     this.events.log('page_delete', id, { count })
+  }
+
+  // ---- history -----------------------------------------------------------
+
+  listHistory(pageId: string): HistoryEntry[] {
+    return this.history.list(pageId)
+  }
+
+  getHistoryVersion(entryId: number): HistoryVersion | null {
+    const v = this.history.get(entryId)
+    if (v) this.events.log('history_view', v.pageId)
+    return v
+  }
+
+  /** The user left a page: whatever they typed becomes a history entry now. */
+  endEditingSession(pageId: string): void {
+    this.history.endSession(pageId)
+  }
+
+  /** Puts a page back the way it was in a history entry. The restore is a new entry. */
+  restoreHistory(entryId: number): Page {
+    const v = this.history.get(entryId)
+    if (!v) throw new Error('That version no longer exists.')
+    this.history.endSession(v.pageId)
+    this.pages.update(v.pageId, { title: v.title, icon: v.icon })
+    this.pages.setContent(v.pageId, v.content ?? '[]')
+    this.history.snapshot(v.pageId, 'user', 'restore')
+    this.events.log('history_restore', v.pageId, { entryId })
+    return this.pages.get(v.pageId)!
+  }
+
+  /**
+   * Runs a change made by Claude (phase 5): the page is recorded before and
+   * after, so the change can be undone in one step.
+   */
+  claudeChange<T>(pageId: string, change: () => T): T {
+    this.history.endSession(pageId)
+    if (this.history.list(pageId).length === 0) this.history.snapshot(pageId, 'user', 'baseline')
+    const result = change()
+    this.history.snapshot(pageId, 'claude', 'claude')
+    return result
   }
 
   // ---- settings ----------------------------------------------------------

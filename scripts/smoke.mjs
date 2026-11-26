@@ -69,6 +69,28 @@ if (src !== 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=42') throw
 await win.locator('.callout', { hasText: 'past simple' }).waitFor()
 await win.locator('.teacher-note', { hasText: 'Answer key' }).waitFor()
 await shot('2c-blocks.png')
+
+// History: leave and come back so the session is recorded, add a line, then restore the earlier version.
+const openHistory = async () => {
+  await win.locator('.topbar-button[title="More"]').click()
+  await win.getByText('Page history').click()
+  await win.locator('.history-item').first().waitFor()
+}
+// Opening the history ends the current editing session, making a first entry.
+await openHistory()
+await win.keyboard.press('Escape')
+await win.locator('.bn-editor p', { hasText: 'What did you eat' }).click()
+await win.keyboard.press('End')
+await win.keyboard.type(' DELETE-ME')
+await win.waitForTimeout(700)
+await openHistory()
+await win.locator('.piece-added', { hasText: 'DELETE-ME' }).waitFor()
+await shot('2d-history.png')
+await win.locator('.history-item').nth(1).click()
+await win.getByText('Restore this version').click()
+await win.getByText('Version restored').waitFor()
+await win.waitForTimeout(300)
+if ((await win.locator('.bn-editor').innerText()).includes('DELETE-ME')) throw new Error('restore did not work')
 // Selecting text shows nothing; right-click opens the formatting toolbar.
 await win.locator('.bn-editor p', { hasText: 'What did you eat' }).dblclick()
 await win.waitForTimeout(300)

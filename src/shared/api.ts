@@ -7,6 +7,8 @@ import type {
   Appearance,
   BackupInfo,
   EventType,
+  HistoryEntry,
+  HistoryVersion,
   Page,
   PageSummary,
   PageUpdate,
@@ -23,6 +25,10 @@ export interface RodrigotionApi {
   updatePage(id: string, update: PageUpdate): Promise<Page>
   savePageContent(id: string, json: string): Promise<void>
   search(query: string): Promise<SearchResult[]>
+  listHistory(pageId: string): Promise<HistoryEntry[]>
+  getHistoryVersion(entryId: number): Promise<HistoryVersion | null>
+  restoreHistory(entryId: number): Promise<Page>
+  endEditingSession(pageId: string): Promise<void>
   /** Stores a file (image, audio, attachment) and returns the address to show it with. */
   uploadFile(name: string, data: Uint8Array, pageId: string | null): Promise<{ url: string; kind: string }>
   /** Move a page under `parentId` (null = top level), placed before `beforeId` (null = at the end). */
@@ -48,6 +54,10 @@ export const API_METHODS = [
   'updatePage',
   'savePageContent',
   'search',
+  'listHistory',
+  'getHistoryVersion',
+  'restoreHistory',
+  'endEditingSession',
   'uploadFile',
   'movePage',
   'setFavorite',
