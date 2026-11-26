@@ -62,6 +62,11 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    calculation; a select column named Status becomes a status column; select
    options in natural order; notion.com links (linked views of databases kept
    elsewhere) become a gray note. Test: scripts/smoke-notion.mjs.
+   v0.4.2: core/importer.ts parentOf matches id-less folders ("2026/") to
+   "2026 <id>.csv/.md" (row pages of databases exported alone came in empty).
+   Linked view = slash items from blocks.tsx linkedViewItems (only when a
+   query is typed). MovePicker.tsx ("Move to…"). Shift-click range in
+   DatabaseView Table (anchor = last plain click, replaces selection).
    Still to do: his "2026" class log (a linked view; the source database must
    be exported separately), combining HTML (page bodies) with CSV (databases),
    image icons/covers.

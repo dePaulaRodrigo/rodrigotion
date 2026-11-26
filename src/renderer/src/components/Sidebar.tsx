@@ -5,7 +5,7 @@ import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
 import { Table2 } from 'lucide-react'
-import { ChevronRight, ChevronsLeft, Download, FileUp, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Star, Trash2 } from '../icons'
+import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Star, Trash2 } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
 
@@ -15,6 +15,8 @@ export interface SidebarActions {
   move: (id: string, parentId: string | null, beforeId: string | null) => void
   rename: (id: string, title: string) => void
   trash: (id: string) => void
+  /** Opens the "Move to…" picker for a page. */
+  moveTo: (id: string) => void
   favorite: (id: string, favorite: boolean) => void
   quickFind: () => void
   openTrash: () => void
@@ -61,6 +63,7 @@ export function Sidebar(props: Props): React.JSX.Element {
         { label: 'Add a sub-page', icon: <Plus {...LI} />, onClick: () => actions.create(page.id) },
         { label: 'Add a database inside', icon: <Table2 {...LI} />, onClick: () => actions.createDatabase(page.id) },
         { label: 'Import pages into this one…', icon: <FileUp {...LI} />, onClick: () => actions.importPages(page.id) },
+        { label: 'Move to…', icon: <FolderInput {...LI} />, onClick: () => actions.moveTo(page.id) },
         'divider',
         { label: 'Move to trash', icon: <Trash2 {...LI} />, danger: true, onClick: () => actions.trash(page.id) }
       ]

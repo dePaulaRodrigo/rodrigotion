@@ -577,7 +577,7 @@ export async function importDocs(input: ImportedDoc[], parentId: string | null):
         blocks.push({
           type: 'paragraph',
           props: { textColor: 'gray' },
-          content: [{ type: 'text', text: `🔗 "${name}" was a view of a database kept elsewhere in Notion, so it wasn't in this export. Import that database, then add it here with /database.`, styles: {} }]
+          content: [{ type: 'text', text: `🔗 "${name}" was a view of a database kept elsewhere in Notion, so it wasn't in this export. Import that database, then type /linked here to show it.`, styles: {} }]
         })
       } else blocks.push(b)
     }

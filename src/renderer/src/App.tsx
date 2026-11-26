@@ -12,6 +12,7 @@ import { TrashPanel } from './components/TrashPanel'
 import { QuickFind } from './components/QuickFind'
 import { SettingsPanel } from './components/SettingsPanel'
 import { HistoryPanel } from './components/HistoryPanel'
+import { MovePicker } from './components/MovePicker'
 import { useAppearance } from './useAppearance'
 import { bridge, useDataVersion } from './bridge'
 import { importDocs, markdownForClaude } from './importer'
@@ -50,6 +51,8 @@ export function App(): React.JSX.Element {
   const theme = useAppearance(appearance)
   const [toolbarOn, setToolbarOn] = useState<'rightclick' | 'shortcut' | 'selection'>('rightclick')
   const [toast, setToast] = useState<string | null>(null)
+  /** The page being moved with "Move to…". */
+  const [movingId, setMovingId] = useState<string | null>(null)
 
   const children = useMemo(() => childMap(pages), [pages])
   useTimeOnPage(page?.id ?? null)
@@ -311,6 +314,7 @@ export function App(): React.JSX.Element {
       flushTitles()
     },
     trash: (id) => void trash(id),
+    moveTo: (id) => setMovingId(id),
     favorite: (id, fav) => void attempt(() => api.setFavorite(id, fav)),
     quickFind: () => {
       setPanel('find')
@@ -480,6 +484,7 @@ export function App(): React.JSX.Element {
           onExportPdf={(variant, flush) => void exportPdf(variant, flush)}
           onImport={(parentId) => void importPages(parentId)}
           onClaudeAccess={setClaudeAccess}
+          onMoveTo={(id) => setMovingId(id)}
           onError={showError}
         />
       ) : (
@@ -500,6 +505,23 @@ export function App(): React.JSX.Element {
         </main>
       )}
 
+      {movingId && (
+        <MovePicker
+          pages={pages}
+          pageId={movingId}
+          onClose={() => setMovingId(null)}
+          onMove={(parentId) => {
+            const id = movingId
+            void attempt(async () => {
+              flushTitles()
+              await api.movePage(id, parentId, null)
+              if (parentId) toggle(parentId, true)
+              const where = parentId ? pages.find((p) => p.id === parentId)?.title || 'Untitled' : 'the top level'
+              setToast(`Moved to ${where}`)
+            })
+          }}
+        />
+      )}
       {panel === 'find' && <QuickFind pages={pages} onOpen={open} onClose={() => setPanel(null)} />}
       {panel === 'trash' && (
         <TrashPanel onClose={() => setPanel(null)} onChanged={() => void refresh()} onError={showError} />

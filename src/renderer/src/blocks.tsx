@@ -538,3 +538,21 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
   }
   return [...result, ...colors]
 }
+
+/**
+ * "Linked view": an existing database shown in this page, as in Notion. Listed
+ * only once something is typed after "/" (e.g. "/linked" or "/2026"), so a
+ * workspace with many databases doesn't crowd the menu.
+ */
+export async function linkedViewItems(editor: AppEditor, query: string): Promise<DefaultReactSuggestionItem[]> {
+  if (!query.trim()) return []
+  const databases = await api.listDatabases().catch(() => [])
+  return databases.map((d) => ({
+    title: `Linked view: ${d.title || 'Untitled database'}`,
+    subtext: d.inline ? 'Shows this database here too' : 'Shows this database here, among the text',
+    aliases: ['linked', 'linked view', 'view', 'link database', ...(d.title ? [d.title.toLowerCase()] : [])],
+    group: 'Linked view of a database',
+    icon: <span className="slash-icon">↗</span>,
+    onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id } })
+  }))
+}

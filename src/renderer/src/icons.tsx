@@ -16,6 +16,7 @@ export {
   FileDown,
   FileText,
   FileUp,
+  FolderInput,
   FolderOpen,
   History,
   Monitor,

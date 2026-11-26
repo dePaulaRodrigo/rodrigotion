@@ -11,7 +11,7 @@ import { BlockMenu } from './BlockMenu'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import { api, errorMessage } from '../api'
-import { editorOptions, schema, slashMenuItems } from '../blocks'
+import { editorOptions, linkedViewItems, schema, slashMenuItems } from '../blocks'
 
 const SAVE_DELAY = 400
 /** Even while typing non-stop, save at least this often. */
@@ -186,7 +186,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       >
         <SuggestionMenuController
           triggerCharacter="/"
-          getItems={async (query) => filterSuggestionItems(slashMenuItems(editor), query)}
+          getItems={async (query) => filterSuggestionItems([...slashMenuItems(editor), ...(await linkedViewItems(editor, query))], query)}
         />
         {menu && <BlockMenu editor={editor} x={menu.x} y={menu.y} blockId={menu.blockId} onClose={() => setMenu(null)} />}
       </BlockNoteView>

@@ -2073,10 +2073,14 @@ body.col-resizing {
 
 /* tags (select options) */
 .tag {
+  /* The box is measured from the top of the capitals to the baseline (text-box),
+     so the text sits in the middle of the coloured background in every font. */
   display: inline-block;
-  padding: 0 6px;
+  vertical-align: middle;
+  text-box: trim-both cap alphabetic;
+  padding: 5.5px 6px;
   border-radius: 3px;
-  line-height: 20px;
+  line-height: 1.2;
   font-size: 13px;
   white-space: nowrap;
   max-width: 100%;

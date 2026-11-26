@@ -395,6 +395,22 @@ function Table(props: TableProps): React.JSX.Element {
   }, [props.onResize])
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id))
+  // Shift-click selects every row from the last one clicked to this one, as in a file manager.
+  const anchor = useRef<string | null>(null)
+  const clickRow = (id: string, shift: boolean): void => {
+    let next = new Set(selected)
+    const from = anchor.current ? rows.findIndex((r) => r.id === anchor.current) : -1
+    const to = rows.findIndex((r) => r.id === id)
+    if (shift && from >= 0 && to >= 0) {
+      // As in a file manager: the selection becomes the rows from the last plain click to this one.
+      next = new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((r) => r.id))
+    } else {
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      anchor.current = id
+    }
+    setSelected(next)
+  }
   const width = (p: PropertyDef): number => widths[p.id] ?? (p.id === 'title' ? 260 : p.type === 'checkbox' ? 100 : DEFAULT_WIDTH)
 
   return (
@@ -446,12 +462,8 @@ function Table(props: TableProps): React.JSX.Element {
                 <input
                   type="checkbox"
                   checked={selected.has(r.id)}
-                  onChange={() => {
-                    const next = new Set(selected)
-                    if (next.has(r.id)) next.delete(r.id)
-                    else next.add(r.id)
-                    setSelected(next)
-                  }}
+                  onChange={() => undefined}
+                  onClick={(e) => clickRow(r.id, e.shiftKey)}
                 />
               </td>
               {columns.map((p) => (

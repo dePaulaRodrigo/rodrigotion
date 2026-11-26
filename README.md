@@ -9,6 +9,17 @@ the Claude project.
 
 ## Status
 
+**v0.4.2**
+
+- **Move to…** in a page's ⋯ menu and the sidebar menu: put a page (or a
+  database) inside another page, or back at the top level
+- **Linked view**: show an existing database inside a page, among the text.
+  Type `/` and the database's name (or "linked") and pick it
+- **Shift-click** in a database selects every row from the last one clicked
+- Text in coloured tags (Level, Status…) is centred in every font
+- Notion import: class pages of a database exported on its own now come with
+  their content (Notion names their folder without the id)
+
 **v0.4.1** — Notion import, checked against a real export
 
 - Databases linked inside a page come in as inline databases in that page

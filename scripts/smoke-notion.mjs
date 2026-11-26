@@ -27,7 +27,12 @@ writeFileSync(
     'Test Student/4 Classes a Month aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.csv': strToU8(checklist),
     'Test Student/4 Classes a Month aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_all.csv': strToU8(checklist),
     'Test Student/Untitled cccccccccccccccccccccccccccccccc.csv': strToU8(content),
-    'Test Student/Untitled cccccccccccccccccccccccccccccccc_all.csv': strToU8(content)
+    'Test Student/Untitled cccccccccccccccccccccccccccccccc_all.csv': strToU8(content),
+    // A class log exported on its own: the class pages sit in a folder named without the id.
+    '2026 dddddddddddddddddddddddddddddddd.csv': strToU8(`${bom}Class,Date\nVerb To Be,"August 18, 2026"\nING,"September 10, 2026"\n`),
+    '2026 dddddddddddddddddddddddddddddddd_all.csv': strToU8(`${bom}Class,Date\nVerb To Be,"August 18, 2026"\nING,"September 10, 2026"\n`),
+    '2026/Verb To Be eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md': strToU8('# Verb To Be\n\nDate: August 18, 2026\n\n## Warm-up\n\nI am a teacher.\n'),
+    '2026/ING ffffffffffffffffffffffffffffffff.md': strToU8('# ING\n\nDate: September 10, 2026\n\nSpelling rules for -ing.\n')
   })
 )
 
@@ -39,24 +44,30 @@ const win = await app.firstWindow()
 win.on('pageerror', (e) => console.error('page error:', e.message))
 await win.getByText('Your workspace is empty.').waitFor()
 await win.locator('.sidebar-action', { hasText: 'Import' }).click()
-await win.locator('.toast', { hasText: 'Imported 1 page' }).waitFor({ timeout: 60_000 })
+await win.locator('.toast', { hasText: 'Imported 2 pages' }).waitFor({ timeout: 60_000 })
 
 const r = await win.evaluate(async () => {
   const api = window.rodrigotion
   const tree = await api.listTree()
-  const page = await api.getPage(tree[0].id)
+  const page = await api.getPage(tree.find((p) => p.title === 'Test Student').id)
   const dbs = []
   for (const d of await api.listDatabases()) {
     const q = await api.queryDatabase(d.id, null)
     dbs.push({ id: d.id, title: d.title, inline: d.inline, pageId: d.pageId, props: q.database.properties, rows: q.rows })
   }
-  return { tree, blocks: JSON.parse(page.content), dbs }
+  const log = dbs.find((d) => d.title === '2026')
+  const lesson = log && (await api.getPage(log.rows.find((x) => x.title === 'Verb To Be').id))
+  return { tree, blocks: JSON.parse(page.content), dbs, lessonText: lesson?.content ?? '', logRows: log?.rows.length }
 })
-if (r.tree.length !== 1) fail(`expected 1 page in the sidebar, got ${r.tree.map((p) => p.title)}`)
+if (r.tree.length !== 2) fail(`expected 2 pages in the sidebar, got ${r.tree.map((p) => p.title)}`)
+if (r.logRows !== 2) fail(`class log has ${r.logRows} rows`)
+if (!r.lessonText.includes('I am a teacher.') || r.lessonText.includes('Date:')) fail(`class page body wrong: ${r.lessonText.slice(0, 200)}`)
 const types = r.blocks.map((b) => b.type).join(',')
 if (types !== 'database,heading,paragraph,heading,database') fail(`unexpected blocks: ${types}`)
 if (!r.blocks[2].content[0].text.includes('"2026" was a view of a database')) fail('linked view not explained')
-if (r.dbs.length !== 2 || !r.dbs.every((d) => d.inline && d.pageId === r.tree[0].id)) fail('databases are not inline in the page')
+const host = r.tree.find((p) => p.title === 'Test Student').id
+const inline = r.dbs.filter((d) => d.title !== '2026')
+if (inline.length !== 2 || !inline.every((d) => d.inline && d.pageId === host)) fail('databases are not inline in the page')
 
 const month = r.dbs.find((d) => d.title === '4 Classes a Month')
 const progress = month.props.find((p) => p.name === 'Progress')

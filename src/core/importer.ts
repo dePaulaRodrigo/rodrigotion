@@ -70,6 +70,24 @@ export function prepareImport(
   const keyOf = (p: string): string => p.slice(0, p.length - extname(p).length)
   // (A Notion database's full CSV is "X_all.csv"; its row pages are in the folder "X".)
   const keys = new Set(docs.flatMap((d) => [keyOf(d.path), keyOf(d.path).replace(/_all$/, '')]))
+  // Newer Notion exports name the folder "X" while the file is "X <32-character id>":
+  // match a folder to the one document of the same name (and place) with an id.
+  const withoutId = new Map<string, string | null>()
+  for (const k of keys) {
+    const bare = k.replace(/ [0-9a-f]{32}$/i, '')
+    if (bare === k) continue
+    withoutId.set(bare, withoutId.has(bare) && withoutId.get(bare) !== k ? null : k)
+  }
+  const parentOf = (dir: string): string | null => {
+    if (dir === '.') return null
+    if (keys.has(dir)) return dir
+    // The folder's own parent may also be a folder without its id.
+    const up = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '.'
+    const upKey = up === '.' ? null : parentOf(up)
+    const name = dir.slice(dir.lastIndexOf('/') + 1)
+    const candidate = withoutId.get(upKey ? `${upKey}/${name}` : name) ?? withoutId.get(dir)
+    return candidate ?? null
+  }
   const stored = new Map<string, string>()
 
   const byName = new Map<string, SourceFile>()
@@ -117,10 +135,9 @@ export function prepareImport(
   return docs
     .map((d): ImportedDoc => {
       const kind = DOC_KINDS[extname(d.path).slice(1).toLowerCase()]
-      const parent = dirname(d.path)
       const doc: ImportedDoc = {
         key: keyOf(d.path),
-        parentKey: parent !== '.' && keys.has(parent) ? parent : null,
+        parentKey: parentOf(dirname(d.path)),
         title: titleFromFileName(d.path) || 'Untitled',
         kind
       }
