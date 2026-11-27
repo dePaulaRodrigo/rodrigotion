@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
-import { Table2 } from 'lucide-react'
+import { Globe, Table2 } from 'lucide-react'
 import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Star, Trash2 } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
@@ -26,6 +26,8 @@ export interface SidebarActions {
   openDataFolder: () => void
   backupNow: () => void
   hide: () => void
+  /** Opens Rodrigotion in a browser tab; null when already in one. */
+  openInBrowser: (() => void) | null
 }
 
 interface Props {
@@ -77,6 +79,9 @@ export function Sidebar(props: Props): React.JSX.Element {
       items: [
         { label: 'Settings', icon: <Settings {...LI} />, hint: 'Ctrl+,', onClick: actions.openSettings },
         'divider',
+        ...(actions.openInBrowser
+          ? [{ label: 'Open in browser', icon: <Globe {...LI} />, onClick: actions.openInBrowser } satisfies MenuItem]
+          : []),
         { label: 'Back up now', icon: <Download {...LI} />, onClick: actions.backupNow },
         { label: 'Open data folder', icon: <FolderOpen {...LI} />, onClick: actions.openDataFolder },
         'divider',

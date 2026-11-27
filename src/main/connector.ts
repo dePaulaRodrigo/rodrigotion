@@ -31,6 +31,8 @@ interface Options {
   bridgeSource: string
   /** How to start Rodrigotion from outside (the installed program). */
   launch: { command: string; args: string[] }
+  /** Also told about Claude's changes (browser tabs). */
+  onChanged?: (change: { pageIds: string[]; tree: boolean }) => void
 }
 
 export class Connector {
@@ -50,7 +52,10 @@ export class Connector {
         if (!this.o.window()) return
         await this.ask('flush', pageIds, 5_000).catch(() => undefined)
       },
-      afterWrite: (change) => this.o.window()?.webContents.send('claude-changed', change)
+      afterWrite: (change) => {
+        this.o.window()?.webContents.send('claude-changed', change)
+        this.o.onChanged?.(change)
+      }
     }
     this.mcp = new McpServer(new ClaudeConnector(o.ws(), host), o.version)
     ipcMain.on('main-reply', (event, reply: { id: number; result?: unknown; error?: string }) => {

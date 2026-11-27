@@ -9,6 +9,16 @@ the Claude project.
 
 ## Status
 
+**v0.5.0**
+
+- **Open in browser** (menu under the name Rodrigotion, or Settings →
+  Browser): Rodrigotion in a Chrome tab on this computer, so you can share
+  just that tab in Google Meet, sound included. Changes show in the app and
+  the tab alike. Only this computer can open it. In the tab: importing uses
+  the browser's file picker, PDFs come from the print dialog ("Save as PDF"),
+  zoom is the browser's own, and F5 still presents (Ctrl+N belongs to the
+  browser — use "New page" in the sidebar)
+
 **v0.4.6**
 
 - **Dragging blocks**: a thin blue line shows where the block will land;

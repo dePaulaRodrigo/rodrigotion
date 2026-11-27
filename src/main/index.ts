@@ -12,7 +12,8 @@ import { Workspace } from '@core/workspace'
 import { FILE_SCHEME } from '@core/files'
 import { IMPORTABLE } from '@core/importer'
 import { Connector } from './connector'
-import { ZOOM_STEPS } from '@shared/types'
+import { WebServer } from './webServer'
+import { ZOOM_STEPS, type BrowserAccess, type Page } from '@shared/types'
 
 const DEV = !app.isPackaged
 const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
@@ -30,6 +31,7 @@ function dataDir(): string {
 let workspace: Workspace | null = null
 let mainWindow: BrowserWindow | null = null
 let connector: Connector | null = null
+let web: WebServer | null = null
 const startedAt = Date.now()
 
 function ws(): Workspace {
@@ -128,6 +130,18 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   installInClaude: () => conn().installInClaude(),
   zoom: (step) => changeZoom(step),
   setDatabaseInline: (databaseId, inline) => ws().setDatabaseInline(databaseId, !!inline),
+  browserAccess: () => browserAccess(),
+  setBrowserAccess: (enabled) => setBrowserAccess(!!enabled),
+  openInBrowser: async () => {
+    const access = await setBrowserAccess(true)
+    if (access.url) await shell.openExternal(access.url)
+    ws().logEvent('browser_open')
+    return access
+  },
+  importFiles: (files) => {
+    if (!Array.isArray(files)) throw new Error('Nothing to import.')
+    return ws().prepareImport(files.map((f) => ({ path: basename(String(f.name)), data: new Uint8Array(f.data) })))
+  },
   claudeActivity: (limit) => ws().claudeActivity(Math.min(Math.max(Number(limit) || 100, 1), 1000)),
   exportPdf: async (pageId, variant, folder) => {
     const page = ws().getPage(pageId)
@@ -170,6 +184,89 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   }
 }
 
+// ---- browser access ---------------------------------------------------------
+
+function browserAccess(): BrowserAccess {
+  const on = !!web?.running
+  return { enabled: ws().settings.browser.enabled && on, url: on ? web!.openUrl : null, address: on ? `${web!.origin}/` : null }
+}
+
+async function setBrowserAccess(enabled: boolean): Promise<BrowserAccess> {
+  if (enabled !== ws().settings.browser.enabled) ws().setBrowserEnabled(enabled)
+  if (enabled) await startWeb()
+  else {
+    web?.stop()
+    web = null
+  }
+  return browserAccess()
+}
+
+async function startWeb(): Promise<void> {
+  if (web?.running) return
+  web = new WebServer({
+    dataDir: ws().dataDir,
+    staticDir: join(__dirname, '../renderer'),
+    call: (method, args, clientId) => callApi(method, args, `tab:${clientId}`),
+    resolveFile: (name) => workspace?.files.resolve(name) ?? null
+  })
+  await web.start()
+}
+
+/**
+ * What a request changed, so the other places showing Rodrigotion (the window,
+ * other tabs) reload it. Same shape as the news of Claude's changes.
+ */
+function changeOf(method: ApiMethod, args: unknown[], result: unknown): { pageIds: string[]; tree: boolean } | null {
+  const id = typeof args[0] === 'string' ? args[0] : null
+  const page = (result && typeof result === 'object' && 'id' in result ? (result as Page) : null)?.id
+  switch (method) {
+    case 'savePageContent':
+    case 'setClaudeAccess':
+      return { pageIds: id ? [id] : [], tree: false }
+    case 'updatePage':
+    case 'movePage':
+    case 'setFavorite':
+    case 'trashPage':
+    case 'restorePage':
+    case 'deleteForever':
+    case 'setRowProp':
+      return { pageIds: id ? [id] : [], tree: true }
+    case 'restoreHistory':
+      return { pageIds: page ? [page] : [], tree: true }
+    case 'createPage':
+    case 'createDatabase':
+    case 'updateDatabase':
+    case 'addProperty':
+    case 'updateProperty':
+    case 'deleteProperty':
+    case 'addOption':
+    case 'createRow':
+    case 'createTemplate':
+    case 'setDatabaseInline':
+      return { pageIds: [], tree: true }
+    default:
+      return null
+  }
+}
+
+/** Tells the window and every tab, except the one that made the change. */
+function announce(change: { pageIds: string[]; tree: boolean }, from: string): void {
+  if (from !== 'window') mainWindow?.webContents.send('claude-changed', change)
+  web?.broadcast('changed', change, from.startsWith('tab:') ? from.slice(4) : undefined)
+}
+
+const allowed = new Set<string>(API_METHODS)
+
+/** Runs one request from the window ('window') or a browser tab ('tab:<id>'). */
+async function callApi(method: string, args: unknown[], from: string): Promise<unknown> {
+  if (!allowed.has(method) || !Array.isArray(args)) throw new Error(`Unknown method: ${method}`)
+  const fn = handlers[method as ApiMethod] as (...a: unknown[]) => unknown
+  const result = await fn(...args)
+  const change = changeOf(method as ApiMethod, args, result)
+  if (change) announce(change, from)
+  return result
+}
+
 /** One step bigger or smaller (or back to 100%); remembered in settings. */
 function changeZoom(step: 'in' | 'out' | 'reset'): number {
   const now = ws().settings.appearance.zoom
@@ -202,13 +299,10 @@ function escapeHtml(text: string): string {
 }
 
 function registerIpc(): void {
-  const allowed = new Set<string>(API_METHODS)
   ipcMain.handle('api', async (event, method: string, args: unknown[]) => {
     // Only our own window may call in, and only methods on the list.
     if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Not allowed.')
-    if (!allowed.has(method) || !Array.isArray(args)) throw new Error(`Unknown method: ${method}`)
-    const fn = handlers[method as ApiMethod] as (...a: unknown[]) => unknown
-    return fn(...args)
+    return callApi(method, args, 'window')
   })
 }
 
@@ -334,8 +428,10 @@ if (!app.requestSingleInstanceLock()) {
       bridgeSource: app.isPackaged
         ? join(process.resourcesPath, 'claude-bridge.cjs')
         : join(app.getAppPath(), 'resources', 'claude-bridge.cjs'),
-      launch: launchCommand()
+      launch: launchCommand(),
+      onChanged: (change) => web?.broadcast('changed', change)
     })
+    if (ws().settings.browser.enabled) startWeb().catch((err) => console.error('Browser access failed to start:', err))
     connector.start().catch((err) => console.error('Claude connector failed to start:', err))
     void runMaintenance()
     setInterval(() => void runMaintenance(), MAINTENANCE_EVERY)
@@ -354,6 +450,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     connector?.stop()
     connector = null
+    web?.stop()
+    web = null
     if (workspace) {
       workspace.logEvent('app_close', null, { ms: Date.now() - startedAt })
       workspace.close()

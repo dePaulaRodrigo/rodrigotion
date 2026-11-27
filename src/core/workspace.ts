@@ -391,6 +391,14 @@ export class Workspace {
 
   // ---- settings ----------------------------------------------------------
 
+  /** Browser access on or off (the main process starts or stops the web server). */
+  setBrowserEnabled(enabled: boolean): Settings {
+    this.settings = { ...this.settings, browser: { enabled: !!enabled } }
+    saveSettings(join(this.dataDir, 'settings.json'), this.settings)
+    this.events.log('browser_access', null, { enabled: !!enabled })
+    return this.settings
+  }
+
   setAppearance(patch: Partial<Appearance>): Settings {
     const next = { ...this.settings.appearance }
     if (patch.theme !== undefined) {

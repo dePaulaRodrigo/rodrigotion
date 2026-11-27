@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppInfo, Appearance, ClaudeAccess, Page, PageSummary } from '@shared/types'
-import { api, errorMessage, host } from './api'
+import { IN_BROWSER, api, errorMessage, host } from './api'
 import { ancestry, childMap } from './tree'
 import { useTimeOnPage } from './useTimeOnPage'
 import { Sidebar, type SidebarActions } from './components/Sidebar'
@@ -79,7 +79,8 @@ export function App(): React.JSX.Element {
     api.appInfo().then(setInfo, () => undefined)
     api.getSettings().then((s) => {
       setAppearance(s.appearance)
-      setZoom(s.appearance.zoom)
+      // In a browser tab the browser's own zoom is used.
+      setZoom(IN_BROWSER ? 1 : s.appearance.zoom)
       setToolbarOn(s.toolbar.openOn)
     }, () => undefined)
     void refresh()
@@ -160,7 +161,13 @@ export function App(): React.JSX.Element {
   /** Several pages to PDF, one file each, into a folder chosen once. */
   const exportPdfs = useCallback(
     async (ids: string[], variant: 'student' | 'teacher') => {
-      const folder = await api.pickFolder()
+      let folder: string | null
+      try {
+        folder = await api.pickFolder()
+      } catch (e) {
+        showError(errorMessage(e))
+        return
+      }
       if (!folder) return
       flushTitles()
       const root = document.documentElement
@@ -339,8 +346,22 @@ export function App(): React.JSX.Element {
         (b) => setToast(`Backup saved: ${b.name}`),
         (e) => showError(errorMessage(e))
       ),
-    hide: toggleSidebar
+    hide: toggleSidebar,
+    openInBrowser: IN_BROWSER
+      ? null
+      : () =>
+          void api.openInBrowser().then(
+            () => setToast('Opened in your browser'),
+            (e) => showError(errorMessage(e))
+          )
   }
+
+  // The tab's (and window's) title is the open page's, so it's easy to pick
+  // when sharing a single tab in Google Meet.
+  useEffect(() => {
+    const t = page?.title.trim()
+    document.title = t ? `${t} — Rodrigotion` : 'Rodrigotion'
+  }, [page?.title])
 
   // ---- keyboard shortcuts -------------------------------------------------
   useEffect(() => {
@@ -355,6 +376,7 @@ export function App(): React.JSX.Element {
       // Zoom keys are normally handled before they reach the window (main process);
       // this catches any that arrive here, e.g. from automated tests.
       const zoomStep = key === '=' || key === '+' ? 'in' : key === '-' ? 'out' : key === '0' ? 'reset' : null
+      if (zoomStep && IN_BROWSER) return // the browser's own zoom
       if (zoomStep) {
         e.preventDefault()
         void api.zoom(zoomStep).then(setZoom, () => undefined)

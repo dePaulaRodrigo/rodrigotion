@@ -16,6 +16,7 @@ import type {
   SelectOption,
   Appearance,
   BackupInfo,
+  BrowserAccess,
   ClaudeAccess,
   ClaudeActivity,
   ClaudeStatus,
@@ -105,6 +106,13 @@ export interface RodrigotionApi {
   zoom(step: 'in' | 'out' | 'reset'): Promise<number>
   /** "Turn into page" (inline = false) or "Turn into inline" (true). */
   setDatabaseInline(databaseId: string, inline: boolean): Promise<Database>
+  // Browser access (a tab on this computer, e.g. to share it in Google Meet)
+  browserAccess(): Promise<BrowserAccess>
+  setBrowserAccess(enabled: boolean): Promise<BrowserAccess>
+  /** Turns browser access on if needed and opens the app in the default browser. */
+  openInBrowser(): Promise<BrowserAccess>
+  /** Reads files picked in a browser tab, like pickImportFiles does after its dialog. */
+  importFiles(files: { name: string; data: Uint8Array }[]): Promise<ImportedDoc[]>
 }
 
 /**
@@ -168,7 +176,11 @@ export const API_METHODS = [
   'installInClaude',
   'claudeActivity',
   'zoom',
-  'setDatabaseInline'
+  'setDatabaseInline',
+  'browserAccess',
+  'setBrowserAccess',
+  'openInBrowser',
+  'importFiles'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 
 export type ApiMethod = (typeof API_METHODS)[number]

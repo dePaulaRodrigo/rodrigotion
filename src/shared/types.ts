@@ -128,6 +128,17 @@ export type EventType =
   | 'claude_access'
   | 'claude_settings'
   | 'zoom'
+  | 'browser_access'
+  | 'browser_open'
+
+/** Browser access: on or off, and the address that lets a browser in. */
+export interface BrowserAccess {
+  enabled: boolean
+  /** Opens the app in a browser (sets its pass); null while off. */
+  url: string | null
+  /** The plain address, for a bookmark once a browser has been let in. */
+  address: string | null
+}
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
 /** roboto and lexend are sans-serif; serif is Source Serif 4, the closest free match to Claude's reading font; system is the computer's own font. */
@@ -163,6 +174,8 @@ export interface Settings {
     /** Access for pages that (with all the pages above them) are set to 'inherit'. */
     defaultAccess: 'read' | 'write'
   }
+  /** Rodrigotion in a browser tab on this computer (to share one tab in Google Meet). */
+  browser: { enabled: boolean }
   pdf: {
     pageSize: 'A4' | 'Letter'
     bodyPt: number

@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   backups: { location: null, dailyKeep: 14, weeklyKeep: 13 },
   stats: { recording: true, rawEventDays: 730 },
   claude: { enabled: true, defaultAccess: 'read' },
+  browser: { enabled: false },
   pdf: { pageSize: 'A4', bodyPt: 11, headerText: '' }
 }
 

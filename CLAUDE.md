@@ -28,7 +28,8 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 - New settings: add to `Settings` and `DEFAULT_SETTINGS`; old files keep working.
 - Record usage events for new user actions (`EventType` in `src/shared/types.ts`).
 - Before pushing: `npm run typecheck`, `npm test`, `npm run build`,
-  `xvfb-run -a npm run smoke`, `smoke:db`, `smoke:claude` and `smoke:notion`.
+  `xvfb-run -a npm run smoke`, `smoke:db`, `smoke:claude`, `smoke:notion`
+  and `smoke:browser` (needs Chrome; APP_EXECUTABLE=… tests a packaged app).
 - Anything Claude can do goes through ClaudeConnector, which checks access;
   never add a connector path that writes without requireWrite.
 - Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
@@ -89,6 +90,18 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    reference is a virtual element, block = contextElement). Numbered-list
    marker fixed 24px, right-aligned. Slash icons are Lucide (no emojis).
    smoke.mjs: waits for the filtered slash item before Enter (was flaky).
+   v0.5.0: browser access (for sharing one tab in Google Meet).
+   main/webServer.ts: 127.0.0.1:7417 (next free up to +20), serves out/renderer,
+   POST /api/<method> (same handlers via callApi in main/index.ts), GET
+   /files/<name> (Range), GET /api/events (SSE 'changed'). Pass: token in
+   <data>/browser-access.json → /open?t= sets HttpOnly SameSite=Strict cookie;
+   Host must be ours; API needs X-Rodrigotion: 1 and our Origin. Off by
+   default (settings.browser.enabled). shared/wire.ts carries Uint8Array as
+   {$bytes}. renderer/browserApi.ts replaces window.rodrigotion in a tab:
+   rodrigotion-file://file/ ⇄ <origin>/files/ rewritten on the wire (stored
+   pages never change); import = file input → importFiles; PDF = window.print;
+   zoom = browser's. callApi/changeOf announce changes to the window
+   ('claude-changed') and other tabs, except the one that made them.
    Still to do: his "2026" class log (a linked view; the source database must
    be exported separately), combining HTML (page bodies) with CSV (databases),
    image icons/covers.
