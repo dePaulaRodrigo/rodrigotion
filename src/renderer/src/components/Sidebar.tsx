@@ -1,11 +1,11 @@
-// The left sidebar: workspace menu, quick find, favourites, the page tree and trash.
+// The left sidebar: workspace menu, quick find, pinned pages, the page tree and trash.
 
 import { useState } from 'react'
 import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
 import { Globe, Table2 } from 'lucide-react'
-import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Star, Trash2 } from '../icons'
+import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Trash2, Pin, PinOff } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
 
@@ -57,8 +57,8 @@ export function Sidebar(props: Props): React.JSX.Element {
       y,
       items: [
         {
-          label: page.favorite ? 'Remove from favourites' : 'Add to favourites',
-          icon: <Star {...LI} />,
+          label: page.favorite ? 'Unpin from the sidebar' : 'Pin to the sidebar',
+          icon: page.favorite ? <PinOff {...LI} /> : <Pin {...LI} />,
           onClick: () => actions.favorite(page.id, !page.favorite)
         },
         { label: 'Rename', icon: <Pencil {...LI} />, onClick: () => setRenaming(page.id) },
@@ -255,7 +255,7 @@ export function Sidebar(props: Props): React.JSX.Element {
       <div className="sidebar-scroll">
         {favorites.length > 0 && (
           <section>
-            <div className="sidebar-section">Favourites</div>
+            <div className="sidebar-section">Pinned</div>
             {favorites.map((p) => renderItem(p, 0, true))}
           </section>
         )}

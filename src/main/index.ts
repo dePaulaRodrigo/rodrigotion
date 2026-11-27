@@ -369,17 +369,21 @@ async function runMaintenance(): Promise<void> {
 // rodrigotion-file://file/<name> serves images and audio from the data folder.
 // "stream" lets audio players seek; nothing outside files/ can be reached.
 protocol.registerSchemesAsPrivileged([
-  { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
 ])
 
 function registerFileProtocol(): void {
-  protocol.handle(FILE_SCHEME, (request) => {
+  protocol.handle(FILE_SCHEME, async (request) => {
     const url = new URL(request.url)
     const name = decodeURIComponent(url.pathname.replace(/^\//, ''))
     const path = url.hostname === 'file' && workspace ? workspace.files.resolve(name) : null
     if (!path) return new Response('Not found', { status: 404 })
     // net.fetch on a file:// URL handles Range requests, which audio seeking needs.
-    return net.fetch(pathToFileURL(path).toString(), { headers: request.headers })
+    // CORS lets the window read the pixels (cropping a picture draws it on a canvas).
+    const res = await net.fetch(pathToFileURL(path).toString(), { headers: request.headers })
+    const headers = new Headers(res.headers)
+    headers.set('Access-Control-Allow-Origin', '*')
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
   })
 }
 

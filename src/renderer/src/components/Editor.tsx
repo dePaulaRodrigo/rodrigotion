@@ -9,10 +9,14 @@ import { filterSuggestionItems, type PartialBlock } from '@blocknote/core'
 import { SideMenuController, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
 import { offset, type OffsetOptions } from '@floating-ui/react'
 import { BlockMenu } from './BlockMenu'
+import { Menu } from './Menu'
+import { CROP_SHAPES, CropDialog, type CropShape } from './CropDialog'
+import { Circle, RectangleHorizontal, RectangleVertical, Square } from 'lucide-react'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import { api, errorMessage } from '../api'
 import { editorOptions, linkedViewItems, schema, slashMenuItems } from '../blocks'
+import { installBlockDrag } from '../blockDrag'
 
 const SAVE_DELAY = 400
 /** Even while typing non-stop, save at least this often. */
@@ -44,6 +48,10 @@ const sideMenuOffset: OffsetOptions = ({ elements, rects }) => {
   const ref = elements.reference as Element | { contextElement?: Element }
   const block = ref instanceof Element ? ref : ref.contextElement
   if (!block) return 0
+  // In the 2nd or 3rd column the gap to the column on the left is narrow:
+  // only the ⋮⋮ is shown there, right against the block (styles.css).
+  const column = block.closest('.bn-block-column')
+  elements.floating.dataset.inColumn = column && column.previousElementSibling ? 'true' : 'false'
   const content = block.querySelector<HTMLElement>('.bn-block-content')
   const text = content?.querySelector('.bn-inline-content')
   if (!content || !text) {
@@ -125,6 +133,36 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   // Opens on right-click, or on a click on text that is already selected.
   const [menu, setMenu] = useState<{ x: number; y: number; blockId?: string } | null>(null)
   const wrapper = useRef<HTMLDivElement>(null)
+
+  // ---- right-click on a picture: crop it ------------------------------------
+  const [imageMenu, setImageMenu] = useState<{ x: number; y: number; blockId: string; src: string } | null>(null)
+  const [cropping, setCropping] = useState<{ blockId: string; src: string; shape: CropShape } | null>(null)
+  useEffect(() => {
+    const root = wrapper.current
+    if (!root || !props.editable) return
+    const onContext = (e: MouseEvent): void => {
+      const img = (e.target as HTMLElement).closest?.('.bn-block-content[data-content-type="image"] img') as HTMLImageElement | null
+      const blockId = (img?.closest('.bn-block-outer') as HTMLElement | null)?.dataset.id
+      if (!img || !blockId || !img.currentSrc) return
+      e.preventDefault()
+      e.stopPropagation() // not the text box
+      setImageMenu({ x: e.clientX, y: e.clientY, blockId, src: img.currentSrc })
+    }
+    root.addEventListener('contextmenu', onContext, true)
+    return () => root.removeEventListener('contextmenu', onContext, true)
+  }, [props.editable])
+  const cropped = async (data: Uint8Array, ext: 'png' | 'jpg', shape: CropShape): Promise<void> => {
+    const c = cropping
+    setCropping(null)
+    if (!c) return
+    try {
+      const stored = await api.uploadFile(`cropped-${shape}.${ext}`, data, pageId)
+      editor.updateBlock(c.blockId, { props: { url: stored.url } } as never)
+      void api.logEvent('image_crop', pageId, { shape, bytes: data.length })
+    } catch (e) {
+      onError(errorMessage(e))
+    }
+  }
 
   useEffect(() => {
     if (props.toolbarOn === 'selection' || !props.editable) return
@@ -245,46 +283,12 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     }
   }, [])
 
-  // ---- dragging a block -----------------------------------------------------
-  // The drag starts at the ⋮⋮ handle, left of the text. BlockNote reads "left
-  // of the text" as "put it in a new column on the left", so a plain move up or
-  // down showed tall upright bars across the text. While a block is dragged over
-  // the left margin, treat the mouse as if it were over the middle of the line:
-  // the usual thin line between blocks. (Columns: drop on a block's right edge.)
+  // ---- dragging a block (blockDrag.ts) --------------------------------------
   useEffect(() => {
     const root = wrapper.current
     if (!root) return
-    let blockDrag = false
-    const onStart = (e: DragEvent): void => {
-      blockDrag = !!(e.target as HTMLElement | null)?.closest?.('.bn-side-menu')
-    }
-    const onEnd = (): void => {
-      blockDrag = false
-    }
-    const onOver = (e: DragEvent): void => {
-      if (!blockDrag) return
-      const editorEl = root.querySelector('.bn-editor')
-      if (!editorEl) return
-      const box = editorEl.getBoundingClientRect()
-      const textLeft = box.left + parseFloat(getComputedStyle(editorEl).paddingLeft || '0')
-      if (e.clientX > textLeft + 2) return
-      const x = box.left + box.width / 2
-      Object.defineProperty(e, 'clientX', { value: x, configurable: true })
-      Object.defineProperty(e, 'pageX', { value: x + window.scrollX, configurable: true })
-    }
-    document.addEventListener('dragstart', onStart, true)
-    document.addEventListener('dragend', onEnd, true)
-    root.addEventListener('dragover', onOver, true)
-    root.addEventListener('drop', onOver, true)
-    root.addEventListener('drop', onEnd)
-    return () => {
-      document.removeEventListener('dragstart', onStart, true)
-      document.removeEventListener('dragend', onEnd, true)
-      root.removeEventListener('dragover', onOver, true)
-      root.removeEventListener('drop', onOver, true)
-      root.removeEventListener('drop', onEnd)
-    }
-  }, [])
+    return installBlockDrag(editor, root)
+  }, [editor])
 
   useEffect(() => {
     const root = wrapper.current
@@ -318,6 +322,20 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         />
         {menu && <BlockMenu editor={editor} x={menu.x} y={menu.y} blockId={menu.blockId} onClose={() => setMenu(null)} />}
       </BlockNoteView>
+      {imageMenu && (
+        <Menu
+          x={imageMenu.x}
+          y={imageMenu.y}
+          header={<div className="menu-header">Crop</div>}
+          items={CROP_SHAPES.map((s) => ({
+            label: s.label,
+            icon: { 'a4-landscape': <RectangleHorizontal size={16} strokeWidth={1.75} />, 'a4-portrait': <RectangleVertical size={16} strokeWidth={1.75} />, square: <Square size={16} strokeWidth={1.75} />, circle: <Circle size={16} strokeWidth={1.75} /> }[s.value],
+            onClick: () => setCropping({ blockId: imageMenu.blockId, src: imageMenu.src, shape: s.value })
+          }))}
+          onClose={() => setImageMenu(null)}
+        />
+      )}
+      {cropping && <CropDialog src={cropping.src} shape={cropping.shape} onCancel={() => setCropping(null)} onDone={(d, ext, shape) => void cropped(d, ext, shape)} onError={(m) => { setCropping(null); onError(m) }} />}
     </div>
   )
 })

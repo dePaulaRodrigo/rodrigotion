@@ -130,6 +130,7 @@ export type EventType =
   | 'zoom'
   | 'browser_access'
   | 'browser_open'
+  | 'image_crop'
 
 /** Browser access: on or off, and the address that lets a browser in. */
 export interface BrowserAccess {

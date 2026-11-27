@@ -9,6 +9,21 @@ the Claude project.
 
 ## Status
 
+**v0.5.1**
+
+- **Dragging blocks** works the way it looks: the blue line and the drop
+  always agree (top half of a block → above it, bottom half → below it, also
+  inside columns and over big pictures); the right block is always the one
+  dragged; side by side (a block's right edge) no longer leaves copies behind
+- The + and ⋮⋮ beside blocks in the 2nd and 3rd columns no longer cover the
+  column on the left; the ⋮⋮ dots are 10% smaller again
+- No scroll bar beside columns while dragging (the page doesn't shake)
+- **Crop pictures**: right-click a picture → A4 landscape, A4 portrait,
+  Square or Circle; move the frame, resize it from the corner or with the
+  mouse wheel. Ctrl+Z undoes it
+- **Pinned** pages: the pin at the top right of a page (or ⋯ → Pin to the
+  sidebar) keeps it in the "Pinned" list at the top of the sidebar
+
 **v0.5.0**
 
 - **Open in browser** (menu under the name Rodrigotion, or Settings →

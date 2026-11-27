@@ -1209,7 +1209,25 @@ textarea {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* Where a dragged block will land: a thin line with rounded ends. */
+/* Where a dragged block will land: a thin line with rounded ends.
+   Plain up/down moves draw their own line (blockDrag.ts), so BlockNote's
+   horizontal one is hidden then; its upright one (side by side) stays. */
+.block-drop-line {
+  position: fixed;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(35, 131, 226, 0.6);
+  pointer-events: none;
+  z-index: 1000;
+}
+body.block-dragging .prosemirror-dropcursor-block-horizontal {
+  display: none;
+}
+/* BlockNote lets a column scroll sideways; while dragging, that showed a
+   scroll bar beside the columns and made the page shake. */
+.editor-wrap .bn-block-column {
+  overflow: visible;
+}
 .prosemirror-dropcursor-block,
 .prosemirror-dropcursor-vertical {
   border-radius: 2px;
@@ -1782,13 +1800,21 @@ textarea,
 .bn-side-menu {
   transform: translateX(-24px);
 }
+/* Beside a block in the 2nd or 3rd column the gap is only 25px: just the ⋮⋮,
+   right against the block, so nothing covers the column on the left. */
+[data-in-column='true'] .bn-side-menu {
+  transform: none;
+}
+[data-in-column='true'] .bn-side-menu [aria-label='Add block'] {
+  visibility: hidden;
+}
 .bn-side-menu .bn-button,
 .bn-side-menu button {
   border-radius: 4px;
 }
-/* The drag handle's six dots, 10% smaller than BlockNote's (radius 1.8 instead of 2). */
+/* The drag handle's six dots, smaller than BlockNote's (radius 1.62 instead of 2). */
 .bn-side-menu [draggable='true'] svg path:last-child {
-  d: path('M7.2 6 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M7.2 12 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M7.2 18 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M13.2 6 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M13.2 12 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z M13.2 18 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0z');
+  d: path('M7.38 6 a1.62 1.62 0 1 0 3.24 0 a1.62 1.62 0 1 0 -3.24 0z M7.38 12 a1.62 1.62 0 1 0 3.24 0 a1.62 1.62 0 1 0 -3.24 0z M7.38 18 a1.62 1.62 0 1 0 3.24 0 a1.62 1.62 0 1 0 -3.24 0z M13.38 6 a1.62 1.62 0 1 0 3.24 0 a1.62 1.62 0 1 0 -3.24 0z M13.38 12 a1.62 1.62 0 1 0 3.24 0 a1.62 1.62 0 1 0 -3.24 0z M13.38 18 a1.62 1.62 0 1 0 3.24 0 a1.62 1.62 0 1 0 -3.24 0z');
 }
 .block-menu-item.danger:hover {
   color: var(--danger);
@@ -2391,4 +2417,104 @@ body.col-resizing {
   max-width: none;
   padding-left: max(96px, calc((100% - 1300px) / 2));
   padding-right: max(96px, calc((100% - 1300px) / 2));
+}
+
+/* ---- cropping pictures (CropDialog) --------------------------------------- */
+
+.menu-header {
+  padding: 4px 14px 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.panel.crop-panel {
+  width: auto;
+  min-width: min(560px, 92vw);
+  max-width: 94vw;
+  max-height: 94vh;
+  padding: 16px 18px 14px;
+  gap: 12px;
+}
+.crop-shapes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.crop-shape {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+.crop-shape:hover {
+  background: var(--hover);
+}
+.crop-shape.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.crop-shape-sample {
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  opacity: 0.8;
+}
+.crop-shape-sample.a4-landscape { width: 18px; height: 12.7px; }
+.crop-shape-sample.a4-portrait { width: 12.7px; height: 18px; }
+.crop-shape-sample.square { width: 14px; height: 14px; }
+.crop-shape-sample.circle { width: 14px; height: 14px; border-radius: 50%; }
+.crop-stage-wrap {
+  display: flex;
+  justify-content: center;
+}
+.crop-stage {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  background: repeating-conic-gradient(var(--hover) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+}
+.crop-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.crop-frame {
+  position: absolute;
+  cursor: move;
+  outline: 2px solid #fff;
+  /* Everything outside the frame is dimmed. */
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+}
+.crop-frame.circle {
+  border-radius: 50%;
+}
+.crop-corner {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  cursor: nwse-resize;
+}
+.crop-frame.circle .crop-corner {
+  right: 12%;
+  bottom: 12%;
+}
+.crop-loading {
+  padding: 60px;
+  color: var(--text-faint);
+}
+.crop-help {
+  margin: 0;
+}
+.crop-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

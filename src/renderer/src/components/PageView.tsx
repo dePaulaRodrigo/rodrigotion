@@ -11,7 +11,7 @@ import { DatabaseView } from '../database/DatabaseView'
 import { RowProperties } from '../database/RowProperties'
 import { api } from '../api'
 import { bridge } from '../bridge'
-import { Check, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Star, Trash2, ZoomIn, ZoomOut } from '../icons'
+import { Check, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Trash2, ZoomIn, ZoomOut, Pin } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
 
@@ -125,10 +125,10 @@ export function PageView(props: Props): React.JSX.Element {
           )}
           <button
             className="topbar-button"
-            title={props.favorite ? 'Remove from favourites' : 'Add to favourites'}
+            title={props.favorite ? 'Unpin from the sidebar' : 'Pin to the sidebar'}
             onClick={() => props.onFavorite(page.id, !props.favorite)}
           >
-            <Star {...LI} fill={props.favorite ? 'currentColor' : 'none'} />
+            <Pin {...LI} fill={props.favorite ? 'currentColor' : 'none'} />
           </button>
           <button
             className="topbar-button"

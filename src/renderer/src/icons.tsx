@@ -23,6 +23,8 @@ export {
   Moon,
   MoreHorizontal,
   Palette,
+  Pin,
+  PinOff,
   Pencil,
   Plus,
   Presentation,

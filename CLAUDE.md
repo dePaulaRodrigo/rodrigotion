@@ -29,7 +29,8 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 - Record usage events for new user actions (`EventType` in `src/shared/types.ts`).
 - Before pushing: `npm run typecheck`, `npm test`, `npm run build`,
   `xvfb-run -a npm run smoke`, `smoke:db`, `smoke:claude`, `smoke:notion`
-  and `smoke:browser` (needs Chrome; APP_EXECUTABLE=… tests a packaged app).
+  `smoke:browser` (needs Chrome; APP_EXECUTABLE=… tests a packaged app) and
+  `smoke:drag` (block moves, columns, cropping; pictures in scripts/fixtures).
 - Anything Claude can do goes through ClaudeConnector, which checks access;
   never add a connector path that writes without requireWrite.
 - Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
@@ -102,6 +103,23 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    pages never change); import = file input → importFiles; PDF = window.print;
    zoom = browser's. callApi/changeOf announce changes to the window
    ('claude-changed') and other tabs, except the one that made them.
+   v0.5.1: renderer/blockDrag.ts does all ⋮⋮ block moves itself (BlockNote's
+   line, drop and side-by-side code disagreed): starts the drag for the block
+   beside the grabbed handle (BlockNote's sideMenu record goes stale after
+   moves — PM reuses DOM; and its start sometimes set no view.dragging),
+   view.dragging = doc.slice(sel) (bare blockContainers, like BlockNote's);
+   own line (.block-drop-line; BlockNote's horizontal cursor hidden via
+   body.block-dragging) from findTarget (rows = .bn-block-outer /
+   .bn-block-column-list; top/bottom half; recurses into columns and nested
+   groups); side-by-side via detectEdgePosition + placeSideBySide (mirrors
+   xl-multi-column's handleDrop); only the first drop of a drag counts; after
+   a drop: cursor into text, sideMenu.blockDragEnd(), dragleave clears
+   BlockNote's line. Side menu: data-in-column on the floating element
+   (offset fn) → only ⋮⋮, flush to the block, in 2nd/3rd columns. Dots r 1.62.
+   .bn-block-column overflow visible. CropDialog.tsx (right-click image →
+   Menu → dialog; canvas → uploadFile → updateBlock url); rodrigotion-file://
+   is corsEnabled with ACAO * so canvases can read it. Favourites renamed
+   "Pinned" (pin icons); data is still page.favorite.
    Still to do: his "2026" class log (a linked view; the source database must
    be exported separately), combining HTML (page bodies) with CSV (databases),
    image icons/covers.
