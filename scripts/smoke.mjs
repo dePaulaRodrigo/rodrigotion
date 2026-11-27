@@ -89,6 +89,22 @@ await win.keyboard.type('## Warm-up')
 await win.keyboard.press('Enter')
 await win.keyboard.type('What did you eat today?')
 await win.locator('.bn-editor h2', { hasText: 'Warm-up' }).waitFor()
+// Dragging a selection out into the left margin stops at the start of the line
+// under the mouse, instead of jumping to the top of the page.
+{
+  const box = await win.locator('.bn-editor p', { hasText: 'What did you eat' }).boundingBox()
+  const y = box.y + box.height / 2
+  await win.mouse.move(box.x + box.width - 2, y)
+  await win.mouse.down()
+  await win.mouse.move(box.x + 40, y, { steps: 4 })
+  const page = await win.locator('.page-area').boundingBox()
+  await win.mouse.move(page.x + 5, y, { steps: 8 })
+  const picked = await win.evaluate(() => window.getSelection().toString())
+  await win.mouse.up()
+  if (picked.includes('Warm-up') || !picked.includes('What did you')) throw new Error('margin drag selected: ' + JSON.stringify(picked))
+  await win.locator('.bn-editor p', { hasText: 'What did you eat' }).click()
+  await win.keyboard.press('End')
+}
 // Custom blocks from the slash menu.
 const slash = async (name) => {
   await win.keyboard.press('Enter')

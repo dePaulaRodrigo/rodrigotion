@@ -76,6 +76,10 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    presentation mode stays editable (only hides chrome); spellcheck off
    (webPreferences + <html spellcheck=false>) — he doesn't want red lines;
    "+ Add a page inside" under pages removed (he uses /page).
+   v0.4.5: Editor.tsx margin-drag fix — while a text drag is outside the
+   line's column, preventDefault on mousemove and sel.extend to the line's
+   start/end (line found via .bn-block-content at the editor's middle x);
+   otherwise Chromium jumped the selection to the top. Covered in smoke.mjs.
    Still to do: his "2026" class log (a linked view; the source database must
    be exported separately), combining HTML (page bodies) with CSV (databases),
    image icons/covers.

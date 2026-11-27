@@ -9,6 +9,12 @@ the Claude project.
 
 ## Status
 
+**v0.4.5**
+
+- Selecting text by dragging into the left (or right) margin now stops at
+  the start (or end) of the line under the mouse, instead of jumping to the
+  top of the page
+
 **v0.4.4**
 
 - **Hide the sidebar**: hover the sidebar and click « next to the name (or

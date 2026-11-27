@@ -159,6 +159,65 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     }
   }, [props.toolbarOn, props.editable])
 
+  // ---- selecting by dragging into the margins ------------------------------
+  // Left alone, a drag that leaves the text column makes the browser pick the
+  // start (or end) of the whole editor, so the selection jumps to the top of
+  // the page. While the mouse is outside the column we take over and stop the
+  // selection at the start (or end) of the line under the mouse, as Notion does.
+  useEffect(() => {
+    const root = wrapper.current
+    if (!root) return
+    let dragging = false
+    const onDown = (e: MouseEvent): void => {
+      const t = e.target as HTMLElement
+      dragging = e.button === 0 && !!t.closest('.bn-editor') && !t.closest('.bn-side-menu, [draggable="true"]')
+    }
+    const onUp = (): void => {
+      dragging = false
+    }
+    const onMove = (e: MouseEvent): void => {
+      if (!dragging || !(e.buttons & 1)) return
+      const editorEl = root.querySelector('.bn-editor')
+      if (!editorEl) return
+      const box = editorEl.getBoundingClientRect()
+      if (e.clientY < box.top || e.clientY > box.bottom) return // above or below: the browser does fine
+      // The line under the mouse: look along the middle of the editor at this
+      // height (and a little above and below, for the gaps between blocks).
+      const lineAt = (y: number): HTMLElement | undefined =>
+        document
+          .elementsFromPoint(box.left + box.width / 2, y)
+          .map((el) => el.closest('.bn-block-content')?.querySelector<HTMLElement>('.bn-inline-content'))
+          .find((el): el is HTMLElement => !!el && editorEl.contains(el))
+      let line: HTMLElement | undefined
+      let y = e.clientY
+      for (const dy of [0, -4, 4, -8, 8, -12, 12]) {
+        line = lineAt(e.clientY + dy)
+        if (line) {
+          y = e.clientY + dy
+          break
+        }
+      }
+      if (!line) return
+      const r = line.getBoundingClientRect()
+      const left = e.clientX < r.left
+      const right = e.clientX > r.right
+      if (!left && !right) return
+      const sel = window.getSelection()
+      const caret = document.caretRangeFromPoint(left ? r.left + 1 : r.right - 1, Math.min(Math.max(y, r.top + 1), r.bottom - 1))
+      if (!sel || !caret || sel.rangeCount === 0 || !line.contains(caret.startContainer)) return
+      e.preventDefault() // keeps the browser from moving the selection itself
+      sel.extend(caret.startContainer, caret.startOffset)
+    }
+    root.addEventListener('mousedown', onDown, true)
+    window.addEventListener('mousemove', onMove, true)
+    window.addEventListener('mouseup', onUp, true)
+    return () => {
+      root.removeEventListener('mousedown', onDown, true)
+      window.removeEventListener('mousemove', onMove, true)
+      window.removeEventListener('mouseup', onUp, true)
+    }
+  }, [])
+
   useEffect(() => {
     const root = wrapper.current
     const id = menu?.blockId ?? null
