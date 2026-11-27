@@ -105,6 +105,19 @@ await win.locator('.bn-editor h2', { hasText: 'Warm-up' }).waitFor()
   await win.locator('.bn-editor p', { hasText: 'What did you eat' }).click()
   await win.keyboard.press('End')
 }
+// The + and ⋮⋮ beside a heading are centred on its text (BlockNote put them too low).
+{
+  await win.locator('.bn-editor h2', { hasText: 'Warm-up' }).hover()
+  await win.waitForTimeout(200)
+  const off = await win.evaluate(() => {
+    const h = document.querySelector('.bn-editor h2').getBoundingClientRect()
+    const d = document.querySelector('.bn-side-menu [draggable="true"]').getBoundingClientRect()
+    return d.top + d.height / 2 - (h.top + h.height / 2)
+  })
+  if (Math.abs(off) > 3) throw new Error('drag handle off the heading by ' + off + 'px')
+  await win.locator('.bn-editor p', { hasText: 'What did you eat' }).click()
+  await win.keyboard.press('End')
+}
 // Custom blocks from the slash menu.
 const slash = async (name) => {
   await win.keyboard.press('Enter')
@@ -314,9 +327,10 @@ await shot('9-import-pdf.png')
 await win.locator('.bn-editor p', { hasText: 'Answer key' }).first().click()
 await win.keyboard.press('Control+End')
 await win.keyboard.press('Enter')
-for (const [cmd, text] of [['h1', 'Big heading'], ['todo', 'Buy bread']]) {
+for (const [cmd, text, item] of [['h1', 'Big heading', 'Heading 1'], ['todo', 'Buy bread', 'To-do list']]) {
   await win.keyboard.type('/' + cmd)
-  await win.locator('.bn-suggestion-menu-item').first().waitFor()
+  // Wait until the menu has filtered down to the item, or Enter can pick another.
+  await win.locator('.bn-suggestion-menu-item').first().filter({ hasText: item }).waitFor()
   await win.keyboard.press('Enter')
   await win.keyboard.type(text)
   await win.keyboard.press('Enter')

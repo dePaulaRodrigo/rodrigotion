@@ -1199,6 +1199,21 @@ textarea {
 .slash-icon {
   font-size: 18px;
 }
+/* Numbered lists: numbers right-aligned in a fixed slot, so "31." and "1."
+   items start their text at the same place (wide numbers grow leftwards). */
+.editor-wrap .bn-block-content[data-content-type='numberedListItem']::before {
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  justify-content: flex-end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* Where a dragged block will land: a thin line with rounded ends. */
+.prosemirror-dropcursor-block,
+.prosemirror-dropcursor-vertical {
+  border-radius: 2px;
+}
 
 /* ---- history ------------------------------------------------------------ */
 

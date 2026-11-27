@@ -6,7 +6,8 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { filterSuggestionItems, type PartialBlock } from '@blocknote/core'
-import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { SideMenuController, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { offset, type OffsetOptions } from '@floating-ui/react'
 import { BlockMenu } from './BlockMenu'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
@@ -32,6 +33,32 @@ interface Props {
   editable: boolean
   onError: (message: string) => void
 }
+
+/**
+ * Where the + and ⋮⋮ sit beside a block: centred on its first line of text.
+ * BlockNote nudges them down by fixed amounts made for its own (larger)
+ * heading sizes, which put them too low beside ours.
+ */
+const sideMenuOffset: OffsetOptions = ({ elements, rects }) => {
+  // BlockNote hands floating-ui a stand-in whose contextElement is the block.
+  const ref = elements.reference as Element | { contextElement?: Element }
+  const block = ref instanceof Element ? ref : ref.contextElement
+  if (!block) return 0
+  const content = block.querySelector<HTMLElement>('.bn-block-content')
+  const text = content?.querySelector('.bn-inline-content')
+  if (!content || !text) {
+    // Images, files, tables: BlockNote's own small nudges.
+    const type = content?.dataset.contentType
+    const crossAxis = type === 'audio' || type === 'table' ? 15 : type === 'file' ? 4 : content?.querySelector('.bn-add-file-button') ? 12 : 0
+    return { crossAxis }
+  }
+  const range = document.createRange()
+  range.selectNodeContents(text)
+  const line = [...range.getClientRects()].find((r) => r.height > 0) ?? text.getBoundingClientRect()
+  const top = block.getBoundingClientRect().top
+  return { crossAxis: Math.round(line.top + line.height / 2 - top - rects.floating.height / 2) }
+}
+const SIDE_MENU_OPTIONS = { useFloatingOptions: { middleware: [offset(sideMenuOffset)] } }
 
 type AppPartialBlock = PartialBlock<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>
 
@@ -218,6 +245,47 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     }
   }, [])
 
+  // ---- dragging a block -----------------------------------------------------
+  // The drag starts at the ⋮⋮ handle, left of the text. BlockNote reads "left
+  // of the text" as "put it in a new column on the left", so a plain move up or
+  // down showed tall upright bars across the text. While a block is dragged over
+  // the left margin, treat the mouse as if it were over the middle of the line:
+  // the usual thin line between blocks. (Columns: drop on a block's right edge.)
+  useEffect(() => {
+    const root = wrapper.current
+    if (!root) return
+    let blockDrag = false
+    const onStart = (e: DragEvent): void => {
+      blockDrag = !!(e.target as HTMLElement | null)?.closest?.('.bn-side-menu')
+    }
+    const onEnd = (): void => {
+      blockDrag = false
+    }
+    const onOver = (e: DragEvent): void => {
+      if (!blockDrag) return
+      const editorEl = root.querySelector('.bn-editor')
+      if (!editorEl) return
+      const box = editorEl.getBoundingClientRect()
+      const textLeft = box.left + parseFloat(getComputedStyle(editorEl).paddingLeft || '0')
+      if (e.clientX > textLeft + 2) return
+      const x = box.left + box.width / 2
+      Object.defineProperty(e, 'clientX', { value: x, configurable: true })
+      Object.defineProperty(e, 'pageX', { value: x + window.scrollX, configurable: true })
+    }
+    document.addEventListener('dragstart', onStart, true)
+    document.addEventListener('dragend', onEnd, true)
+    root.addEventListener('dragover', onOver, true)
+    root.addEventListener('drop', onOver, true)
+    root.addEventListener('drop', onEnd)
+    return () => {
+      document.removeEventListener('dragstart', onStart, true)
+      document.removeEventListener('dragend', onEnd, true)
+      root.removeEventListener('dragover', onOver, true)
+      root.removeEventListener('drop', onOver, true)
+      root.removeEventListener('drop', onEnd)
+    }
+  }, [])
+
   useEffect(() => {
     const root = wrapper.current
     const id = menu?.blockId ?? null
@@ -234,6 +302,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         editable={props.editable}
         formattingToolbar={props.toolbarOn === 'selection'}
         slashMenu={false}
+        sideMenu={false}
         onChange={() => {
           if (!dirty.current) dirtySince.current = Date.now()
           dirty.current = true
@@ -242,6 +311,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           else timer.current = setTimeout(() => void save.current(), SAVE_DELAY)
         }}
       >
+        <SideMenuController floatingUIOptions={SIDE_MENU_OPTIONS} />
         <SuggestionMenuController
           triggerCharacter="/"
           getItems={async (query) => filterSuggestionItems([...slashMenuItems(editor), ...(await linkedViewItems(editor, query))], query)}

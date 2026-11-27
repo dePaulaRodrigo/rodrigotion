@@ -1,7 +1,7 @@
 {
   "name": "rodrigotion",
   "productName": "Rodrigotion",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "A personal, local-only Notion replacement.",
   "author": "Rodrigo de Paula",
   "license": "UNLICENSED",
@@ -49,5 +49,8 @@
     "vite": "^8.3.8",
     "vitest": "^5.1.2"
   },
-  "desktopName": "rodrigotion.desktop"
+  "desktopName": "rodrigotion.desktop",
+  "dependencies": {
+    "@floating-ui/react": "^0.27.20"
+  }
 }

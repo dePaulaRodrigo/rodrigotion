@@ -24,6 +24,7 @@ import { bridge, useBridge } from './bridge'
 import { displayTitle, fold } from './tree'
 import QRCode from 'qrcode'
 import { PageIcon } from './icons'
+import { ArrowUpRight, FileSpreadsheet, FileSymlink, FileText, GraduationCap, Lightbulb, Link, SquarePlay, Table2, TableOfContents as TocIcon, type LucideIcon } from 'lucide-react'
 import { DatabaseView } from './database/DatabaseView'
 import { api } from './api'
 
@@ -346,7 +347,9 @@ export const schema = withMultiColumn(
 /** Editor options that go with the schema. */
 export const editorOptions = {
   dictionary: { ...coreEnglish, multi_column: columnLocales.en },
-  dropCursor: multiColumnDropCursor
+  // Notion's thin blue line where a dragged block will land (BlockNote's is a
+  // thick pale bar). Rounded ends: .prosemirror-dropcursor-* in styles.css.
+  dropCursor: { ...multiColumnDropCursor, width: 3, color: 'rgba(35, 131, 226, 0.6)' }
 }
 
 export type AppEditor = typeof schema.BlockNoteEditor
@@ -397,7 +400,8 @@ const COLORS: [string, string][] = [
 
 export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] {
   const current = (): ReturnType<AppEditor['getTextCursorPosition']>['block'] => editor.getTextCursorPosition().block
-  const icon = (text: string): React.JSX.Element => <span className="slash-icon">{text}</span>
+  // Drawn line icons, the same size as BlockNote's own ones in this menu.
+  const icon = (Icon: LucideIcon): React.JSX.Element => <Icon size={18} strokeWidth={1.75} />
 
   // Built-in items, renamed to Notion's names.
   const builtIn = [...getDefaultReactSlashMenuItems(editor), ...getMultiColumnSlashMenuItems(editor)].flatMap((item) => {
@@ -418,7 +422,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Create a page inside this one',
       aliases: ['page', 'subpage', 'new page'],
       group: 'Basic blocks',
-      icon: icon('📄'),
+      icon: icon(FileText),
       onItemClick: () => {
         const parent = bridge.get().currentPageId
         void bridge.createPage(parent).then((id) => {
@@ -433,7 +437,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Link to an existing page',
       aliases: ['link', 'link to page', 'page link', 'mention page'],
       group: 'Basic blocks',
-      icon: icon('↗️'),
+      icon: icon(FileSymlink),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'pageLink' })
     },
     {
@@ -441,7 +445,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'A table or gallery of pages, inside this page',
       aliases: ['database', 'db', 'table view', 'inline', 'gallery', 'database inline'],
       group: 'Database',
-      icon: icon('🗃️'),
+      icon: icon(Table2),
       onItemClick: () => {
         const host = bridge.get().currentPageId
         if (!host) return
@@ -456,7 +460,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'A database on its own page, inside this one',
       aliases: ['database', 'db', 'full page', 'database full page'],
       group: 'Database',
-      icon: icon('🗂️'),
+      icon: icon(FileSpreadsheet),
       onItemClick: () => {
         const host = bridge.get().currentPageId
         void api.createDatabase(host, false, '').then(
@@ -474,7 +478,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Make writing stand out',
       aliases: ['callout', 'note', 'box', 'tip', 'aside'],
       group: 'Basic blocks',
-      icon: icon('💡'),
+      icon: icon(Lightbulb),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'callout' })
     },
     {
@@ -482,7 +486,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Hidden when presenting and in the student PDF',
       aliases: ['teacher', 'answer', 'key', 'private', 'professor'],
       group: 'Basic blocks',
-      icon: icon('🍎'),
+      icon: icon(GraduationCap),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'teacherNote' })
     },
     {
@@ -490,7 +494,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Show an outline of the headings',
       aliases: ['toc', 'table of contents', 'outline', 'index'],
       group: 'Advanced',
-      icon: icon('📑'),
+      icon: icon(TocIcon),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'toc' })
     },
     {
@@ -498,7 +502,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Embed a YouTube or Vimeo link',
       aliases: ['video', 'youtube', 'vimeo', 'yt'],
       group: 'Media',
-      icon: icon('▶️'),
+      icon: icon(SquarePlay),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' })
     },
     {
@@ -506,7 +510,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
       subtext: 'Embed a link',
       aliases: ['embed', 'link', 'iframe'],
       group: 'Media',
-      icon: icon('🔗'),
+      icon: icon(Link),
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' })
     }
   ]
@@ -552,7 +556,7 @@ export async function linkedViewItems(editor: AppEditor, query: string): Promise
     subtext: d.inline ? 'Shows this database here too' : 'Shows this database here, among the text',
     aliases: ['linked', 'linked view', 'view', 'link database', ...(d.title ? [d.title.toLowerCase()] : [])],
     group: 'Linked view of a database',
-    icon: <span className="slash-icon">↗</span>,
+    icon: <ArrowUpRight size={18} strokeWidth={1.75} />,
     onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id } })
   }))
 }

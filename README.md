@@ -9,6 +9,16 @@ the Claude project.
 
 ## Status
 
+**v0.4.6**
+
+- **Dragging blocks**: a thin blue line shows where the block will land;
+  no more tall upright bars across the text while dragging from the ⋮⋮
+  handle (to make columns, drop on the right edge of a block)
+- The + and ⋮⋮ beside headings line up with the heading's text
+- Numbered lists: "31." and "1." items start their text in the same place
+- Drawn line icons (no emojis) for Page, Link to page, databases, Callout,
+  Teacher only, Table of contents, Video, Embed and linked views in the / menu
+
 **v0.4.5**
 
 - Selecting text by dragging into the left (or right) margin now stops at
