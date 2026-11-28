@@ -126,8 +126,20 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    = page.cover + cover_y (migration 5, 0–100, object-position); PageView
    cover UI (change / reposition by dragging / remove), icon overlaps it;
    renderer/pictures.ts picks + uploads; gallery prefers page.cover.
-   Still to do: his "2026" class log (a linked view; the source database must
-   be exported separately), combining HTML (page bodies) with CSV (databases).
+   v0.6.1 (from his real HTML export, ~635 MB, 7–11 MB PNG screenshots):
+   Notion HTML = .collection-content boxes linking "X_all.csv" (fromHtml makes
+   them a sole-link paragraph → inline database via csvKeyOf), full-page DB =
+   "X <id>.html" holding only the CSV link (databasePages: skipped, its icon
+   goes on the database page), figure.link-to-page → pageLink blocks resolved
+   after all pages exist ("import:<key>" placeholders), "Untitled Database"
+   CSV ↔ "Untitled/" folder alias (core/importer.ts), duplicate row titles
+   matched by the row's cell values in the page text (pageFor), picture icon
+   (.page-header-icon img) and cover (img.page-cover-image) kept, <style>
+   stripped. pickImportFolder (dialog / RODRIGOTION_IMPORT_FOLDER; browser:
+   webkitdirectory → importFiles keeps relative paths). importDocs onProgress
+   → toast. Import button opens a menu (Files… / A folder…).
+   Still to do: linked views of databases kept elsewhere (the "2026" class log
+   in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built
    before finishing phase 4 so Claude can look at imported pages:
    core/claude/connector.ts (tools; every write: requireWrite → host.beforeWrite

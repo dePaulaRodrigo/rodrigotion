@@ -9,6 +9,16 @@ the Claude project.
 
 ## Status
 
+**v0.6.1**
+
+- **Notion's HTML export** imports properly: databases come back inside their
+  pages (or as full-page databases like a class log), with every class page
+  matched to its row, even when two classes share a name; picture icons,
+  covers and pictures in columns come along; links to other pages become
+  page links
+- **Import a folder**: Import → "A folder…" takes an unzipped Notion export
+  (no need to zip it again). A big import shows how far it has got
+
 **v0.6.0**
 
 - **Pictures as page icons**: click a page's icon (or "Add icon") → Upload a
