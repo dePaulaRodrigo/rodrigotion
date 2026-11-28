@@ -9,6 +9,20 @@ the Claude project.
 
 ## Status
 
+**v0.6.0**
+
+- **Pictures as page icons**: click a page's icon (or "Add icon") → Upload a
+  picture. Shows in the sidebar, the breadcrumbs, links and galleries
+- **Page covers**: hover above the title → Add cover. Hover the cover to
+  change it, reposition it (drag the picture up or down) or remove it.
+  Database galleries show a page's cover when it has one
+- **Usage dashboard**: Settings → Usage → Open usage dashboard. Time on
+  pages, days used, pages opened and edited, presentations, PDFs and more,
+  for 7 days, 30 days, 3 months, a year or everything; time per day and by
+  hour of the day; the most-used pages (click one to open it). Recording can
+  be paused or cleared there. Everything stays on this computer. Claude can
+  read the same numbers (get_usage_stats)
+
 **v0.5.1**
 
 - **Dragging blocks** works the way it looks: the blue line and the drop

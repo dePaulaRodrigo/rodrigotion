@@ -2,6 +2,7 @@
 // the same thin-line style as Notion's, whose own icons can't be reused).
 // Pages still take any emoji; a page without one gets the line page icon.
 
+import { isImageIcon } from '@shared/icon'
 import { FileText } from 'lucide-react'
 
 export {
@@ -43,6 +44,7 @@ export {
 
 /** A page's icon: its emoji if it has one, otherwise the line page icon. */
 export function PageIcon({ icon, size = 16 }: { icon: string | null | undefined; size?: number }): React.JSX.Element {
+  if (isImageIcon(icon)) return <img className="image-icon" src={icon} alt="" draggable={false} style={{ width: size, height: size }} />
   if (icon) return <span className="emoji-icon">{icon}</span>
   return <FileText className="line-page-icon" size={size} strokeWidth={1.6} />
 }

@@ -1,7 +1,7 @@
 {
   "name": "rodrigotion",
   "productName": "Rodrigotion",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "A personal, local-only Notion replacement.",
   "author": "Rodrigo de Paula",
   "license": "UNLICENSED",
@@ -19,7 +19,8 @@
     "smoke:claude": "node scripts/smoke-claude.mjs",
     "smoke:notion": "node scripts/smoke-notion.mjs",
     "smoke:browser": "node scripts/smoke-browser.mjs",
-    "smoke:drag": "node scripts/smoke-drag.mjs"
+    "smoke:drag": "node scripts/smoke-drag.mjs",
+    "smoke:pictures": "node scripts/smoke-pictures.mjs"
   },
   "devDependencies": {
     "@blocknote/core": "^0.57.0",

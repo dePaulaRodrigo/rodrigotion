@@ -5,11 +5,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ClaudeAccess, Page, PageSummary } from '@shared/types'
 import { displayTitle } from '../tree'
 import { IconPicker } from './IconPicker'
+import { choosePicture } from '../pictures'
+import { isImageIcon } from '@shared/icon'
+import { Image as ImageIcon } from 'lucide-react'
 import { Menu, type MenuItem } from './Menu'
 import { Editor, type EditorHandle } from './Editor'
 import { DatabaseView } from '../database/DatabaseView'
 import { RowProperties } from '../database/RowProperties'
-import { api } from '../api'
+import { api, errorMessage } from '../api'
 import { bridge } from '../bridge'
 import { Check, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Trash2, ZoomIn, ZoomOut, Pin } from '../icons'
 
@@ -24,6 +27,8 @@ interface Props {
   onOpen: (id: string) => void
   onTitle: (id: string, title: string) => void
   onIcon: (id: string, icon: string | null) => void
+  /** Cover picture and where it sits. */
+  onCover: (id: string, patch: { cover?: string | null; coverY?: number }) => void
   onCreate: (parentId: string | null) => void
   onFavorite: (id: string, favorite: boolean) => void
   onTrash: (id: string) => void
@@ -48,6 +53,32 @@ export function PageView(props: Props): React.JSX.Element {
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: (MenuItem | 'divider')[] } | null>(null)
   const titleRef = useRef<HTMLTextAreaElement>(null)
+  // Repositioning the cover: where it sits while being dragged (0–100).
+  const [coverDrag, setCoverDrag] = useState<number | null>(null)
+  const coverRef = useRef<HTMLDivElement>(null)
+  const coverImg = useRef<HTMLImageElement>(null)
+  const dragFrom = useRef<{ y: number; start: number } | null>(null)
+  useEffect(() => setCoverDrag(null), [page.id])
+
+  const uploadIcon = (): void => {
+    choosePicture(page.id).then(
+      (url) => url && props.onIcon(page.id, url),
+      (e) => props.onError(errorMessage(e))
+    )
+  }
+  const uploadCover = (): void => {
+    choosePicture(page.id).then(
+      (url) => url && props.onCover(page.id, { cover: url, coverY: 50 }),
+      (e) => props.onError(errorMessage(e))
+    )
+  }
+  /** How far (in screen pixels) the cover picture reaches beyond its frame. */
+  const coverOverflow = (): number => {
+    const img = coverImg.current
+    const frame = coverRef.current
+    if (!img || !frame || !img.naturalWidth) return 0
+    return Math.max(0, (frame.clientWidth * img.naturalHeight) / img.naturalWidth - frame.clientHeight)
+  }
   const editorRef = useRef<EditorHandle>(null)
 
   // A different page was opened: show its title. A new, empty page gets the cursor.
@@ -102,7 +133,7 @@ export function PageView(props: Props): React.JSX.Element {
             <span key={p.id} className="crumb-wrap">
               {i > 0 && <span className="crumb-sep">/</span>}
               <button className="crumb" onClick={() => props.onOpen(p.id)}>
-                {p.icon && <span className="crumb-icon">{p.icon}</span>}
+                {p.icon && <span className="crumb-icon"><PageIcon icon={p.icon} size={16} /></span>}
                 {p.id === page.id ? displayTitle(title) : displayTitle(p.title)}
               </button>
             </span>
@@ -194,29 +225,84 @@ export function PageView(props: Props): React.JSX.Element {
       </div>
 
       <div className="page-scroll">
-        <div className={`page${page.kind === 'database' ? ' page-wide' : ''}`}>
+        {page.cover && (
+          <div
+            ref={coverRef}
+            className={`page-cover${coverDrag !== null ? ' repositioning' : ''}`}
+            onPointerDown={(e) => {
+              if (coverDrag === null || e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+              e.preventDefault()
+              e.currentTarget.setPointerCapture(e.pointerId)
+              dragFrom.current = { y: e.clientY, start: coverDrag }
+            }}
+            onPointerMove={(e) => {
+              const d = dragFrom.current
+              if (!d) return
+              const overflow = coverOverflow()
+              if (overflow <= 0) return
+              // Dragging the picture down shows more of its top.
+              setCoverDrag(Math.min(100, Math.max(0, d.start - ((e.clientY - d.y) / overflow) * 100)))
+            }}
+            onPointerUp={() => {
+              dragFrom.current = null
+            }}
+          >
+            <img ref={coverImg} src={page.cover} alt="" draggable={false} style={{ objectPosition: `center ${coverDrag ?? page.coverY}%` }} />
+            {coverDrag !== null && <div className="cover-hint">Drag the picture up or down</div>}
+            <div className="cover-controls">
+              {coverDrag !== null ? (
+                <>
+                  <button
+                    onClick={() => {
+                      props.onCover(page.id, { coverY: Math.round(coverDrag * 10) / 10 })
+                      setCoverDrag(null)
+                    }}
+                  >
+                    Save position
+                  </button>
+                  <button onClick={() => setCoverDrag(null)}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button onClick={uploadCover}>Change cover</button>
+                  <button onClick={() => setCoverDrag(page.coverY)}>Reposition</button>
+                  <button onClick={() => props.onCover(page.id, { cover: null })}>Remove</button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+        <div className={`page${page.kind === 'database' ? ' page-wide' : ''}${page.cover ? ' has-cover' : ''}`}>
           <div className="page-header">
-            {page.icon ? (
+            {page.icon && (
               <button
-                className="page-icon"
+                className={`page-icon${isImageIcon(page.icon) ? ' picture' : ''}`}
                 onClick={(e) => {
                   const r = e.currentTarget.getBoundingClientRect()
                   setPicker({ x: r.left, y: r.bottom + 6 })
                 }}
               >
-                {page.icon}
+                <PageIcon icon={page.icon} size={78} />
               </button>
-            ) : (
+            )}
+            {(!page.icon || !page.cover) && (
               <div className="page-header-controls">
-                <button
-                  className="ghost-button"
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect()
-                    setPicker({ x: r.left, y: r.bottom + 6 })
-                  }}
-                >
-                  ☺ Add icon
-                </button>
+                {!page.icon && (
+                  <button
+                    className="ghost-button"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect()
+                      setPicker({ x: r.left, y: r.bottom + 6 })
+                    }}
+                  >
+                    ☺ Add icon
+                  </button>
+                )}
+                {!page.cover && (
+                  <button className="ghost-button" onClick={uploadCover}>
+                    <ImageIcon size={14} strokeWidth={1.75} /> Add cover
+                  </button>
+                )}
               </div>
             )}
             <textarea
@@ -276,6 +362,7 @@ export function PageView(props: Props): React.JSX.Element {
           x={picker.x}
           y={picker.y}
           onPick={(icon) => props.onIcon(page.id, icon)}
+          onUpload={uploadIcon}
           onClose={() => setPicker(null)}
         />
       )}

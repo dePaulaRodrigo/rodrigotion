@@ -138,6 +138,9 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     ws().logEvent('browser_open')
     return access
   },
+  usageStats: (periodDays) => ws().usageStats(Number(periodDays)),
+  setStatsRecording: (on) => ws().setStatsRecording(!!on),
+  clearStats: () => ws().clearStats(),
   importFiles: (files) => {
     if (!Array.isArray(files)) throw new Error('Nothing to import.')
     return ws().prepareImport(files.map((f) => ({ path: basename(String(f.name)), data: new Uint8Array(f.data) })))

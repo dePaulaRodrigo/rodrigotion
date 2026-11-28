@@ -15,6 +15,7 @@ interface PageRow {
   title: string
   icon: string | null
   cover: string | null
+  cover_y: number | null
   content: string | null
   position: number
   favorite: number
@@ -45,6 +46,7 @@ function toPage(r: PageRow): Page {
     title: r.title,
     icon: r.icon,
     cover: r.cover,
+    coverY: r.cover_y ?? 50,
     content: r.content,
     position: r.position,
     favorite: r.favorite === 1,
@@ -153,7 +155,7 @@ export class PageStore {
   update(id: string, update: PageUpdate): Page {
     this.requireLive(id)
     const sets: string[] = []
-    const values: (string | null)[] = []
+    const values: (string | number | null)[] = []
     if (update.title !== undefined) {
       sets.push('title = ?')
       values.push(cleanTitle(update.title))
@@ -165,6 +167,11 @@ export class PageStore {
     if (update.cover !== undefined) {
       sets.push('cover = ?')
       values.push(update.cover)
+    }
+    if (update.coverY !== undefined) {
+      const y = Number(update.coverY)
+      sets.push('cover_y = ?')
+      values.push(Number.isFinite(y) ? Math.min(100, Math.max(0, y)) : 50)
     }
     if (sets.length > 0) {
       this.db

@@ -11,6 +11,7 @@ import { PageView } from './components/PageView'
 import { TrashPanel } from './components/TrashPanel'
 import { QuickFind } from './components/QuickFind'
 import { SettingsPanel } from './components/SettingsPanel'
+import { UsageDashboard } from './components/UsageDashboard'
 import { HistoryPanel } from './components/HistoryPanel'
 import { MovePicker } from './components/MovePicker'
 import { useAppearance } from './useAppearance'
@@ -44,7 +45,7 @@ export function App(): React.JSX.Element {
   const [page, setPage] = useState<Page | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(remember<string[]>('expanded', [])))
   const [sidebarHidden, setSidebarHidden] = useState(() => remember('sidebarHidden', false))
-  const [panel, setPanel] = useState<'find' | 'trash' | 'settings' | 'history' | null>(null)
+  const [panel, setPanel] = useState<'find' | 'trash' | 'settings' | 'history' | 'usage' | null>(null)
   /** Bumped to reload the open page from disk (after restoring a version). */
   const [reloadKey, setReloadKey] = useState(0)
   const [appearance, setAppearance] = useState<Appearance | null>(null)
@@ -513,6 +514,12 @@ export function App(): React.JSX.Element {
               setPage(await api.updatePage(id, { icon }))
             })
           }
+          onCover={(id, patch) =>
+            void attempt(async () => {
+              flushTitles()
+              setPage(await api.updatePage(id, patch))
+            })
+          }
           onCreate={(parentId) => void create(parentId)}
           onFavorite={actions.favorite}
           onTrash={actions.trash}
@@ -586,6 +593,7 @@ export function App(): React.JSX.Element {
           }}
         />
       )}
+      {panel === 'usage' && <UsageDashboard onOpen={open} onClose={() => setPanel(null)} />}
       {panel === 'settings' && appearance && (
         <SettingsPanel
           appearance={appearance}
@@ -594,6 +602,7 @@ export function App(): React.JSX.Element {
             api.setAppearance(patch).catch((e) => showError(errorMessage(e)))
           }}
           onClose={() => setPanel(null)}
+          onOpenUsage={() => setPanel('usage')}
         />
       )}
       {toast && <div className="toast">{toast}</div>}

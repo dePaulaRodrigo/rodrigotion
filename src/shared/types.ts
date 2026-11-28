@@ -19,7 +19,10 @@ export interface PageSummary {
 
 /** A full page. `content` holds the editor blocks from phase 2 on. */
 export interface Page extends PageSummary {
+  /** A picture's address, shown above the title. */
   cover: string | null
+  /** Which part of the cover shows: 0 its top … 100 its bottom. */
+  coverY: number
   content: string | null
   /** 'database' for a full-page database (shown as the database, no body). */
   kind: 'page' | 'database'
@@ -93,6 +96,7 @@ export interface PageUpdate {
   title?: string
   icon?: string | null
   cover?: string | null
+  coverY?: number
 }
 
 /** Event types recorded for usage statistics. New ones can be added freely. */
@@ -112,6 +116,7 @@ export type EventType =
   | 'history_restore'
   | 'page_rename'
   | 'page_icon'
+  | 'page_cover'
   | 'page_move'
   | 'page_favorite'
   | 'page_trash'
@@ -131,6 +136,43 @@ export type EventType =
   | 'browser_access'
   | 'browser_open'
   | 'image_crop'
+
+/** Usage totals over a period (see core/stats.ts). */
+export interface UsageTotals {
+  /** Time with a page open on screen. */
+  timeOnPagesMs: number
+  daysUsed: number
+  pagesOpened: number
+  /** Different pages written in. */
+  pagesEdited: number
+  pagesCreated: number
+  presentations: number
+  pdfExports: number
+  imports: number
+  searches: number
+  picturesAdded: number
+  /** Things Claude did through the connector. */
+  claudeActions: number
+}
+
+export interface UsageStats {
+  /** Days covered (0 = everything recorded). */
+  periodDays: number
+  from: number
+  to: number
+  totals: UsageTotals
+  /** The same period just before, for comparison (null for "everything"). */
+  previous: UsageTotals | null
+  /** The bars: one per day (up to 3 months), week (a year) or month (everything). */
+  unit: 'day' | 'week' | 'month'
+  buckets: { start: number; label: string; ms: number; edits: number }[]
+  /** Time on pages by hour of the day (0–23), from detailed events only. */
+  byHour: number[]
+  topPages: { id: string; title: string; icon: string | null; ms: number; opens: number; deleted: boolean }[]
+  /** The first day anything was recorded, or null. */
+  recordingSince: number | null
+  recording: boolean
+}
 
 /** Browser access: on or off, and the address that lets a browser in. */
 export interface BrowserAccess {

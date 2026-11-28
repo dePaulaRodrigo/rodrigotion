@@ -7,6 +7,8 @@
 // The window does two jobs for the connector (see ConnectorHost): turning
 // Markdown into editor blocks, and saving/reloading a page that is open.
 
+import { iconText } from '@shared/icon'
+import { statsText } from '../stats'
 import type { Database, Page, PageSummary, PropertyDef, PropertyValue } from '@shared/types'
 import type { Workspace } from '../workspace'
 import { fold } from '../content'
@@ -96,6 +98,17 @@ export const TOOLS: ToolDef[] = [
         limit: { type: 'integer', minimum: 1, maximum: 1000, description: 'Most rows to return (default 200).' }
       },
       required: ['database_id']
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'get_usage_stats',
+    title: 'Usage statistics',
+    description:
+      "Rodrigo's own usage of Rodrigotion, from its local usage log: time on pages, days used, pages opened/edited/created, presentations, PDF exports, most-used pages and busiest hours.",
+    inputSchema: {
+      type: 'object',
+      properties: { period_days: { type: 'integer', minimum: 0, maximum: 3660, description: 'How many days back (default 30); 0 = everything recorded.' } }
     },
     annotations: { readOnlyHint: true }
   },
@@ -232,6 +245,10 @@ export class ClaudeConnector {
         return this.listPages(optStr(a, 'parent_id'), typeof a.depth === 'number' ? a.depth : 3)
       case 'search':
         return this.search(reqStr(a, 'query'))
+      case 'get_usage_stats': {
+        const days = typeof a.period_days === 'number' ? a.period_days : 30
+        return { text: statsText(this.ws.usageStats(days)), summary: 'read usage statistics' }
+      }
       case 'read_page':
         return this.readPage(reqStr(a, 'page_id'), (optStr(a, 'format') ?? 'markdown') as 'markdown' | 'outline' | 'blocks')
       case 'list_databases':
@@ -338,7 +355,7 @@ export class ClaudeConnector {
         const own = full?.claudeAccess === 'write' ? ' [Claude can edit]' : full?.claudeAccess === 'read' ? ' [read-only]' : ''
         const db = p.kind === 'database' ? ' [database]' : ''
         const more = (kids.get(p.id)?.length ?? 0) > 0 && level + 1 >= depth ? ` (${kids.get(p.id)!.length} inside)` : ''
-        lines.push(`${'  '.repeat(level)}- ${p.icon ? p.icon + ' ' : ''}${p.title || 'Untitled'}  id:${p.id}${db}${own}${more}`)
+        lines.push(`${'  '.repeat(level)}- ${p.icon ? iconText(p.icon) + ' ' : ''}${p.title || 'Untitled'}  id:${p.id}${db}${own}${more}`)
         if (level + 1 < depth) walk(p.id, level + 1)
       }
     }
@@ -353,14 +370,14 @@ export class ClaudeConnector {
     const lines = results.map((r) => {
       const p = this.ws.getPage(r.id)
       const row = p?.databaseId ? ` (row of ${this.names.database(p.databaseId)})` : ''
-      return `- ${r.icon ? r.icon + ' ' : ''}${r.title || 'Untitled'}  id:${r.id}${row}\n  in: ${this.path(r.id)}${r.snippet ? `\n  …${r.snippet}…` : ''}`
+      return `- ${r.icon ? iconText(r.icon) + ' ' : ''}${r.title || 'Untitled'}  id:${r.id}${row}\n  in: ${this.path(r.id)}${r.snippet ? `\n  …${r.snippet}…` : ''}`
     })
     return { text: lines.length ? lines.join('\n') : `Nothing found for "${query}".`, summary: `searched "${query.slice(0, 40)}" (${results.length})` }
   }
 
   private readPage(id: string, format: 'markdown' | 'outline' | 'blocks'): { text: string; summary: string; pageId: string } {
     const p = this.page(id)
-    const lines = [`# ${p.icon ? p.icon + ' ' : ''}${p.title || 'Untitled'}`, `id: ${p.id}`, `path: ${this.path(p.id)}`, `access: ${this.accessText(p.id)}`]
+    const lines = [`# ${p.icon ? iconText(p.icon) + ' ' : ''}${p.title || 'Untitled'}`, `id: ${p.id}`, `path: ${this.path(p.id)}`, `access: ${this.accessText(p.id)}`]
     lines.push(`last edited: ${new Date(p.updatedAt).toISOString().slice(0, 16).replace('T', ' ')}`)
     if (p.isTemplate) lines.push('this is a database template')
     if (p.databaseId) {
@@ -377,7 +394,7 @@ export class ClaudeConnector {
     const subs = this.ws.listTree().filter((s) => s.parentId === p.id)
     if (subs.length) {
       lines.push('pages inside:')
-      for (const s of subs) lines.push(`  - ${s.icon ? s.icon + ' ' : ''}${s.title || 'Untitled'}  id:${s.id}${s.kind === 'database' ? ' [database]' : ''}`)
+      for (const s of subs) lines.push(`  - ${s.icon ? iconText(s.icon) + ' ' : ''}${s.title || 'Untitled'}  id:${s.id}${s.kind === 'database' ? ' [database]' : ''}`)
     }
     if (p.kind === 'database') {
       const d = this.ws.databaseForPage(p.id)

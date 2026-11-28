@@ -92,6 +92,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE pages ADD COLUMN is_template INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX pages_database ON pages(database_id, position);
   ALTER TABLE page_history ADD COLUMN props TEXT;
+  `,
+  // 5: where a page's cover picture sits (0 = its top shown, 100 = its bottom).
+  `
+  ALTER TABLE pages ADD COLUMN cover_y REAL NOT NULL DEFAULT 50;
   `
 ]
 

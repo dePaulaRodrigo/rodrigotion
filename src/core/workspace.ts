@@ -30,8 +30,10 @@ import type {
   PageUpdate,
   SearchResult,
   Settings,
-  TrashItem
+  TrashItem,
+  UsageStats
 } from '@shared/types'
+import { isImageIcon } from '@shared/icon'
 import { openDatabase } from './db'
 import { PageStore } from './pages'
 import { EventLog } from './events'
@@ -40,6 +42,7 @@ import { loadSettings, saveSettings } from './settings'
 import { FileStore, type StoredFile } from './files'
 import { History } from './history'
 import { DatabaseStore } from './databases'
+import { usageStats } from './stats'
 import { prepareImport, type SourceFile } from './importer'
 import { effectiveAccess, type AccessInfo } from './claude/access'
 
@@ -130,7 +133,10 @@ export class Workspace {
       this.events.log('page_rename', id, null, actor)
     }
     if (update.icon !== undefined && before && before.icon !== page.icon) {
-      this.events.log('page_icon', id, null, actor)
+      this.events.log('page_icon', id, { picture: isImageIcon(page.icon) }, actor)
+    }
+    if (update.cover !== undefined && before && before.cover !== page.cover) {
+      this.events.log('page_cover', id, { removed: page.cover === null }, actor)
     }
     return page
   }
@@ -423,5 +429,36 @@ export class Workspace {
 
   logEvent(type: EventType, pageId: string | null = null, data: Record<string, unknown> | null = null): void {
     this.events.log(type, pageId, data)
+  }
+
+  /** The usage dashboard's numbers for the last `periodDays` days (0 = everything). */
+  usageStats(periodDays: number): UsageStats {
+    const days = Number.isFinite(periodDays) ? Math.max(0, Math.min(3660, Math.round(periodDays))) : 30
+    return usageStats(
+      this.db,
+      this.now(),
+      days,
+      (id) => {
+        const p = this.pages.get(id)
+        return p ? { title: p.title, icon: p.icon } : null
+      },
+      this.settings.stats.recording
+    )
+  }
+
+  /** Turns recording of the usage log on or off. */
+  setStatsRecording(on: boolean): Settings {
+    // Logged while still on, so turning it off is itself recorded.
+    if (!on) this.events.log('settings_change', null, { statsRecording: false })
+    this.settings = { ...this.settings, stats: { ...this.settings.stats, recording: !!on } }
+    saveSettings(join(this.dataDir, 'settings.json'), this.settings)
+    this.events.enabled = !!on
+    if (on) this.events.log('settings_change', null, { statsRecording: true })
+    return this.settings
+  }
+
+  /** Deletes everything in the usage log. */
+  clearStats(): void {
+    this.events.clear()
   }
 }

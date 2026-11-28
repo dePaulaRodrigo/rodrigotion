@@ -30,7 +30,8 @@ language, one idea at a time, and don't ask him to run commands unless needed.
 - Before pushing: `npm run typecheck`, `npm test`, `npm run build`,
   `xvfb-run -a npm run smoke`, `smoke:db`, `smoke:claude`, `smoke:notion`
   `smoke:browser` (needs Chrome; APP_EXECUTABLE=… tests a packaged app) and
-  `smoke:drag` (block moves, columns, cropping; pictures in scripts/fixtures).
+  `smoke:drag` (block moves, columns, cropping; pictures in scripts/fixtures),
+  `smoke:pictures` (picture icons, covers, usage dashboard).
 - Anything Claude can do goes through ClaudeConnector, which checks access;
   never add a connector path that writes without requireWrite.
 - Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
@@ -120,9 +121,13 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    Menu → dialog; canvas → uploadFile → updateBlock url); rodrigotion-file://
    is corsEnabled with ACAO * so canvases can read it. Favourites renamed
    "Pinned" (pin icons); data is still page.favorite.
+   v0.6.0: picture icons = page.icon holding a file address (shared/icon.ts
+   isImageIcon/iconText; PageIcon renders <img>; connector shows 🖼️); covers
+   = page.cover + cover_y (migration 5, 0–100, object-position); PageView
+   cover UI (change / reposition by dragging / remove), icon overlaps it;
+   renderer/pictures.ts picks + uploads; gallery prefers page.cover.
    Still to do: his "2026" class log (a linked view; the source database must
-   be exported separately), combining HTML (page bodies) with CSV (databases),
-   image icons/covers.
+   be exported separately), combining HTML (page bodies) with CSV (databases).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built
    before finishing phase 4 so Claude can look at imported pages:
    core/claude/connector.ts (tools; every write: requireWrite → host.beforeWrite
@@ -136,4 +141,9 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    claude-bridge.cjs is copied to <data>/ and run by Claude desktop with
    ELECTRON_RUN_AS_NODE=1; it lists tools while the app is closed and starts
    the app on a tool call. Tests: tests/claude.test.ts, scripts/smoke-claude.mjs.
-   Still to do: stats dashboard and get_stats tool.
+   Stats (v0.6.0): core/stats.ts usageStats (raw events + event_daily; day/
+   week/month buckets; byHour from raw only; top pages; previous period) and
+   statsText; UsageDashboard.tsx (Settings → Usage, panel 'usage'), single-
+   series bars in the accent blue (#2383e2 checked on both themes);
+   UsageSettings.tsx (pause = settings.stats.recording, clear). Connector tool
+   get_usage_stats. Tests: tests/stats.test.ts, scripts/smoke-pictures.mjs.

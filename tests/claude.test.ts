@@ -296,3 +296,20 @@ describe('MCP protocol', () => {
     expect(unknown.error.code).toBe(-32601)
   })
 })
+
+describe('usage statistics for Claude', () => {
+  it('reads the usage log and shows picture icons as 🖼️', async () => {
+    const page = ws.createPage(null, 'Lesson')
+    ws.updatePage(page.id, { icon: 'rodrigotion-file://file/a.png' })
+    ws.logEvent('page_open', page.id)
+    ws.logEvent('page_time', page.id, { ms: 12 * 60000 })
+    const stats = await claude.call('get_usage_stats', { period_days: 7 })
+    expect(stats.isError).toBeFalsy()
+    expect(stats.text).toContain('the last 7 days')
+    expect(stats.text).toContain('12 min')
+    expect(stats.text).toContain('Lesson')
+    const list = await claude.call('list_pages', {})
+    expect(list.text).toContain('🖼️ Lesson')
+    expect(list.text).not.toContain('rodrigotion-file')
+  })
+})

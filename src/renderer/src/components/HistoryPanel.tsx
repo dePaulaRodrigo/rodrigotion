@@ -6,6 +6,7 @@ import type { HistoryEntry, HistoryVersion } from '@shared/types'
 import { api, errorMessage } from '../api'
 import { diffVersions } from '../historyDiff'
 import { displayTitle } from '../tree'
+import { PageIcon } from '../icons'
 
 interface Props {
   pageId: string
@@ -74,7 +75,7 @@ export function HistoryPanel({ pageId, onClose, onRestored, onError }: Props): R
           {version ? (
             <>
               <div className="history-preview-title">
-                {version.icon && <span>{version.icon} </span>}
+                {version.icon && <><PageIcon icon={version.icon} size={18} /> </>}
                 {displayTitle(version.title)}
               </div>
               {lines.length === 0 && <p className="history-empty">This version has no text.</p>}

@@ -17,6 +17,7 @@ import type {
   Appearance,
   BackupInfo,
   BrowserAccess,
+  UsageStats,
   ClaudeAccess,
   ClaudeActivity,
   ClaudeStatus,
@@ -113,6 +114,11 @@ export interface RodrigotionApi {
   openInBrowser(): Promise<BrowserAccess>
   /** Reads files picked in a browser tab, like pickImportFiles does after its dialog. */
   importFiles(files: { name: string; data: Uint8Array }[]): Promise<ImportedDoc[]>
+  // Usage dashboard (Settings → Usage)
+  /** Totals, bars and most-used pages for the last `periodDays` days (0 = everything). */
+  usageStats(periodDays: number): Promise<UsageStats>
+  setStatsRecording(on: boolean): Promise<Settings>
+  clearStats(): Promise<void>
 }
 
 /**
@@ -180,7 +186,10 @@ export const API_METHODS = [
   'browserAccess',
   'setBrowserAccess',
   'openInBrowser',
-  'importFiles'
+  'importFiles',
+  'usageStats',
+  'setStatsRecording',
+  'clearStats'
 ] as const satisfies readonly (keyof RodrigotionApi)[]
 
 export type ApiMethod = (typeof API_METHODS)[number]

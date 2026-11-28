@@ -592,7 +592,7 @@ export class DatabaseStore {
       computed,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
-      cover: firstImage(p.content)
+      cover: p.cover ?? firstImage(p.content)
     }
   }
 }

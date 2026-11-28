@@ -1,4 +1,4 @@
-// Picks an emoji icon for a page. Image icons come with phase 2 (file storage).
+// Picks a page's icon: an emoji, or a picture from the computer.
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -15,10 +15,12 @@ interface Props {
   x: number
   y: number
   onPick: (icon: string | null) => void
+  /** Choose a picture from the computer instead (the picker closes). */
+  onUpload: () => void
   onClose: () => void
 }
 
-export function IconPicker({ x, y, onPick, onClose }: Props): React.JSX.Element {
+export function IconPicker({ x, y, onPick, onUpload, onClose }: Props): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [custom, setCustom] = useState('')
 
@@ -46,9 +48,20 @@ export function IconPicker({ x, y, onPick, onClose }: Props): React.JSX.Element 
     <div className="icon-picker" ref={ref} style={{ left: x, top: y }}>
       <div className="icon-picker-head">
         <span>Icon</span>
-        <button className="link-button" onClick={() => pick(null)}>
-          Remove
-        </button>
+        <span className="icon-picker-actions">
+          <button
+            className="link-button"
+            onClick={() => {
+              onClose()
+              onUpload()
+            }}
+          >
+            Upload a picture
+          </button>
+          <button className="link-button" onClick={() => pick(null)}>
+            Remove
+          </button>
+        </span>
       </div>
       <div className="icon-grid">
         {EMOJIS.map((e) => (

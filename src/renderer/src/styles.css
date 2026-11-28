@@ -2518,3 +2518,342 @@ body.col-resizing {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ---- page icons as pictures, and page covers ------------------------------- */
+
+.image-icon {
+  display: inline-block;
+  object-fit: cover;
+  border-radius: 3px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.crumb-icon .image-icon {
+  margin-top: -2px;
+}
+.page-icon.picture {
+  padding: 0;
+  margin-left: 0;
+  line-height: 0;
+}
+.page-icon.picture .image-icon {
+  border-radius: 6px;
+}
+.icon-picker-actions {
+  display: flex;
+  gap: 10px;
+}
+.page-header-controls {
+  display: flex;
+  gap: 4px;
+}
+.page-header-controls .ghost-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-cover {
+  position: relative;
+  height: 30vh;
+  min-height: 160px;
+  max-height: 280px;
+  overflow: hidden;
+}
+.page-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+}
+.page-cover.repositioning {
+  cursor: ns-resize;
+}
+.cover-controls {
+  position: absolute;
+  right: max(16px, calc((100% - var(--page-width)) / 2));
+  bottom: 12px;
+  display: flex;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.page-cover:hover .cover-controls,
+.page-cover.repositioning .cover-controls {
+  opacity: 1;
+}
+.cover-controls button {
+  padding: 5px 10px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.cover-controls button + button {
+  border-left: 1px solid var(--border);
+}
+.cover-controls button:hover {
+  background: var(--hover);
+}
+.cover-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+/* With a cover, the icon sits over the cover's lower edge (as in Notion),
+   and the page starts closer to the cover. */
+.page.has-cover {
+  padding-top: 0;
+}
+.page.has-cover .page-icon {
+  position: relative;
+  margin-top: -42px;
+}
+.page.has-cover .page-header-controls {
+  margin-top: 12px;
+}
+.app.presenting .cover-controls {
+  display: none;
+}
+@media print {
+  .page-cover {
+    height: 140px;
+    min-height: 0;
+  }
+  .cover-controls,
+  .cover-hint {
+    display: none !important;
+  }
+}
+
+/* ---- usage dashboard (Settings → Usage) ------------------------------------ */
+
+.panel.usage-panel {
+  width: min(980px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+  gap: 4px;
+}
+.usage-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.usage-head h2 {
+  margin: 0;
+  font-size: 18px;
+  margin-right: auto;
+}
+.usage-periods {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.usage-period {
+  padding: 5px 11px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.usage-period + .usage-period {
+  border-left: 1px solid var(--border);
+}
+.usage-period:hover {
+  background: var(--hover);
+}
+.usage-period.selected {
+  background: var(--text);
+  color: var(--bg);
+}
+.usage-note {
+  margin: 4px 0 14px;
+}
+.usage-empty {
+  padding: 30px 0;
+  color: var(--text-faint);
+  text-align: center;
+}
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.usage-tile {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.usage-tile-label {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.usage-tile-value {
+  font-size: 26px;
+  font-weight: 600;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-tile-change {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-top: 2px;
+}
+.usage-small {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 2px 2px 0;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.usage-small-value {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.usage-section {
+  margin-top: 22px;
+}
+.usage-section h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.bars-plot {
+  position: relative;
+  height: 150px;
+  margin-left: 64px;
+}
+.bars-grid span {
+  position: absolute;
+  left: -64px;
+  right: 0;
+  border-top: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 0;
+  padding-right: 8px;
+  pointer-events: none;
+}
+.bars-grid span::before {
+  content: '';
+}
+.bars-row {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+.bar-slot {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.bar {
+  width: 100%;
+  max-width: 28px;
+  background: #2383e2;
+  border-radius: 4px 4px 0 0;
+}
+.bar-slot.hover {
+  background: var(--hover);
+}
+.bar-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 2;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.bar-tip.left {
+  left: auto;
+  right: 50%;
+}
+.bars-labels {
+  display: flex;
+  gap: 2px;
+  margin-left: 64px;
+  margin-top: 4px;
+}
+.bars-labels span {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.bars-table {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.bars-table summary {
+  cursor: pointer;
+}
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.usage-table th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-faint);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.usage-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.usage-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.usage-page:hover {
+  text-decoration: underline;
+}
+.usage-deleted {
+  color: var(--text-faint);
+}
+@media (max-width: 720px) {
+  .usage-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ghost-button.danger {
+  color: #e03e3e;
+}

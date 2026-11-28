@@ -5,6 +5,7 @@ import { Monitor, Moon, Sun } from '../icons'
 import type { Appearance, FontChoice, ThemeChoice } from '@shared/types'
 import { ClaudeSettings } from './ClaudeSettings'
 import { BrowserSettings } from './BrowserSettings'
+import { UsageSettings } from './UsageSettings'
 import { bridge } from '../bridge'
 
 const THEMES: { value: ThemeChoice; label: string; sample: ReactNode }[] = [
@@ -24,11 +25,12 @@ interface Props {
   appearance: Appearance
   onChange: (patch: Partial<Appearance>) => void
   onClose: () => void
+  onOpenUsage: () => void
 }
 
 const showError = (m: string): void => bridge.error(m)
 
-export function SettingsPanel({ appearance, onChange, onClose }: Props): React.JSX.Element {
+export function SettingsPanel({ appearance, onChange, onClose, onOpenUsage }: Props): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
@@ -80,6 +82,7 @@ export function SettingsPanel({ appearance, onChange, onClose }: Props): React.J
           </p>
         </section>
 
+        <UsageSettings onOpenDashboard={onOpenUsage} onError={showError} />
         <BrowserSettings onError={showError} />
         <ClaudeSettings onError={showError} />
       </div>
