@@ -3,7 +3,7 @@
 
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, resolve as resolvePath, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -141,9 +141,33 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   usageStats: (periodDays) => ws().usageStats(Number(periodDays)),
   setStatsRecording: (on) => ws().setStatsRecording(!!on),
   clearStats: () => ws().clearStats(),
+  pickImportFolder: async () => {
+    if (!mainWindow) return []
+    const testFolder = process.env.RODRIGOTION_IMPORT_FOLDER
+    const result = testFolder
+      ? { canceled: false, filePaths: [testFolder] }
+      : await dialog.showOpenDialog(mainWindow, { title: 'Import a folder (an unzipped Notion export)', properties: ['openDirectory'] })
+    if (result.canceled || !result.filePaths[0]) return []
+    const root = result.filePaths[0]
+    // Every file in the folder, named by its path inside it (as in a zip).
+    const files: { path: string; data: Uint8Array }[] = []
+    const walk = (dir: string, rel: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name.startsWith('.')) continue
+        const full = join(dir, entry.name)
+        const path = rel ? `${rel}/${entry.name}` : entry.name
+        if (entry.isDirectory()) walk(full, path)
+        else if (entry.isFile()) files.push({ path, data: new Uint8Array(readFileSync(full)) })
+      }
+    }
+    walk(root, '')
+    return ws().prepareImport(files)
+  },
   importFiles: (files) => {
     if (!Array.isArray(files)) throw new Error('Nothing to import.')
-    return ws().prepareImport(files.map((f) => ({ path: basename(String(f.name)), data: new Uint8Array(f.data) })))
+    // Names may carry folders (a folder picked in a browser tab); never leading "../".
+    const clean = (n: string): string => n.replace(/\\/g, '/').split('/').filter((s) => s && s !== '.' && s !== '..').join('/') || 'file'
+    return ws().prepareImport(files.map((f) => ({ path: clean(String(f.name)), data: new Uint8Array(f.data) })))
   },
   claudeActivity: (limit) => ws().claudeActivity(Math.min(Math.max(Number(limit) || 100, 1), 1000)),
   exportPdf: async (pageId, variant, folder) => {

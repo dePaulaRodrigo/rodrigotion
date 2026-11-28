@@ -114,6 +114,8 @@ export interface RodrigotionApi {
   openInBrowser(): Promise<BrowserAccess>
   /** Reads files picked in a browser tab, like pickImportFiles does after its dialog. */
   importFiles(files: { name: string; data: Uint8Array }[]): Promise<ImportedDoc[]>
+  /** Picks a folder (an unzipped Notion export) and reads everything in it, like pickImportFiles. */
+  pickImportFolder(): Promise<ImportedDoc[]>
   // Usage dashboard (Settings → Usage)
   /** Totals, bars and most-used pages for the last `periodDays` days (0 = everything). */
   usageStats(periodDays: number): Promise<UsageStats>
@@ -187,6 +189,7 @@ export const API_METHODS = [
   'setBrowserAccess',
   'openInBrowser',
   'importFiles',
+  'pickImportFolder',
   'usageStats',
   'setStatsRecording',
   'clearStats'

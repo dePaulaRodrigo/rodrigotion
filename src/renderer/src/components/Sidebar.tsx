@@ -21,7 +21,7 @@ export interface SidebarActions {
   quickFind: () => void
   openTrash: () => void
   openSettings: () => void
-  importPages: (parentId: string | null) => void
+  importPages: (parentId: string | null, from?: 'files' | 'folder') => void
   createDatabase: (parentId: string | null) => void
   openDataFolder: () => void
   backupNow: () => void
@@ -65,6 +65,7 @@ export function Sidebar(props: Props): React.JSX.Element {
         { label: 'Add a sub-page', icon: <Plus {...LI} />, onClick: () => actions.create(page.id) },
         { label: 'Add a database inside', icon: <Table2 {...LI} />, onClick: () => actions.createDatabase(page.id) },
         { label: 'Import pages into this one…', icon: <FileUp {...LI} />, onClick: () => actions.importPages(page.id) },
+        { label: 'Import a folder into this one…', icon: <FolderInput {...LI} />, onClick: () => actions.importPages(page.id, 'folder') },
         { label: 'Move to…', icon: <FolderInput {...LI} />, onClick: () => actions.moveTo(page.id) },
         'divider',
         { label: 'Move to trash', icon: <Trash2 {...LI} />, danger: true, onClick: () => actions.trash(page.id) }
@@ -247,7 +248,20 @@ export function Sidebar(props: Props): React.JSX.Element {
         <span className="sidebar-action-icon"><SquarePen {...LI} /></span> New page
         <span className="sidebar-hint">Ctrl+N</span>
       </button>
-      <button className="sidebar-action" onClick={() => actions.importPages(null)}>
+      <button
+        className="sidebar-action"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setMenu({
+            x: r.left + 12,
+            y: r.bottom + 2,
+            items: [
+              { label: 'Files…  (Markdown, HTML, CSV, PDF, zip)', icon: <FileUp {...LI} />, onClick: () => actions.importPages(null) },
+              { label: 'A folder…  (an unzipped Notion export)', icon: <FolderInput {...LI} />, onClick: () => actions.importPages(null, 'folder') }
+            ]
+          })
+        }}
+      >
         <span className="sidebar-action-icon"><FileUp {...LI} /></span> Import
         <span className="sidebar-hint">MD · HTML · CSV · PDF · ZIP</span>
       </button>

@@ -288,6 +288,7 @@ if (!imageOk) process.exit(1)
 
 // Import: Notion-style HTML and Markdown, and a CSV.
 await win.locator('.sidebar-action', { hasText: 'Import' }).click()
+await win.locator('.menu-item', { hasText: 'Files…' }).click()
 await win.getByText('Imported 7 pages').waitFor()
 // A Notion database export becomes a database, with guessed column types and row pages.
 await win.locator('.tree-title', { hasText: /^Lessons$/ }).click()

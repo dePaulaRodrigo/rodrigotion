@@ -297,13 +297,16 @@ export function App(): React.JSX.Element {
   )
 
   const importPages = useCallback(
-    async (parentId: string | null) => {
+    async (parentId: string | null, from: 'files' | 'folder' = 'files') => {
       try {
         flushTitles()
-        const docs = await api.pickImportFiles()
-        if (docs.length === 0) return
+        if (from === 'folder') setToast('Reading the folder… (a big Notion export takes a minute)')
+        const docs = from === 'folder' ? await api.pickImportFolder() : await api.pickImportFiles()
+        if (docs.length === 0) return setToast(null)
         setToast(`Importing ${docs.length} ${docs.length === 1 ? 'page' : 'pages'}…`)
-        const { first, count } = await importDocs(docs, parentId)
+        const { first, count } = await importDocs(docs, parentId, (done, total) =>
+          setToast(`Importing… ${done.toLocaleString()} of ${total.toLocaleString()} (${Math.round((100 * done) / total)}%)`)
+        )
         await refresh()
         if (parentId) toggle(parentId, true)
         if (first) setCurrentId(first)
@@ -334,7 +337,7 @@ export function App(): React.JSX.Element {
     },
     openTrash: () => setPanel('trash'),
     openSettings: () => setPanel('settings'),
-    importPages: (parentId) => void importPages(parentId),
+    importPages: (parentId, from) => void importPages(parentId, from),
     createDatabase: (parentId) =>
       void attempt(async () => {
         const d = await api.createDatabase(parentId, false, '')

@@ -73,10 +73,16 @@ export function prepareImport(
   // Newer Notion exports name the folder "X" while the file is "X <32-character id>":
   // match a folder to the one document of the same name (and place) with an id.
   const withoutId = new Map<string, string | null>()
+  const alias = (bare: string, k: string): void => {
+    withoutId.set(bare, withoutId.has(bare) && withoutId.get(bare) !== k ? null : k)
+  }
   for (const k of keys) {
     const bare = k.replace(/ [0-9a-f]{32}$/i, '')
     if (bare === k) continue
-    withoutId.set(bare, withoutId.has(bare) && withoutId.get(bare) !== k ? null : k)
+    alias(bare, k)
+    // A database without a name: its CSV is "Untitled Database <id>" but its
+    // folder of row pages is just "Untitled".
+    if (/(^|\/)Untitled Database$/.test(bare)) alias(bare.replace(/Untitled Database$/, 'Untitled'), k)
   }
   const parentOf = (dir: string): string | null => {
     if (dir === '.') return null
@@ -145,6 +151,8 @@ export function prepareImport(
       else {
         let text = new TextDecoder().decode(d.data).replace(/^﻿/, '')
         if (kind === 'html') {
+          // Notion repeats ~16 KB of its own styles in every page: not content.
+          text = text.replace(/<style[\s\S]*?<\/style>/gi, '')
           text = text.replace(/(src|href)=("([^"]*)"|'([^']*)')/gi, (all, attr: string, _q, a?: string, b?: string) => {
             const url = resolveMedia(d.path, a ?? b ?? '')
             return url ? `${attr}="${url}"` : all

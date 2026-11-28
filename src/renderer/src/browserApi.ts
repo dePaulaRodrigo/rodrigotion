@@ -40,12 +40,13 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
 }
 
 /** The browser's file picker; resolves with the chosen files (empty if cancelled). */
-function pickFiles(accept: string): Promise<File[]> {
+function pickFiles(accept: string, folder = false): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
     input.multiple = true
     input.accept = accept
+    if (folder) input.webkitdirectory = true
     input.addEventListener('change', () => resolve([...(input.files ?? [])]), { once: true })
     input.addEventListener('cancel', () => resolve([]), { once: true })
     input.click()
@@ -60,6 +61,15 @@ function makeApi(): RodrigotionApi {
       const files = await pickFiles('.md,.markdown,.html,.htm,.csv,.pdf,.zip')
       if (files.length === 0) return []
       const read = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })))
+      return api.importFiles(read)
+    },
+    pickImportFolder: async (): Promise<ImportedDoc[]> => {
+      const files = await pickFiles('', true)
+      if (files.length === 0) return []
+      // Paths inside the chosen folder, without the folder's own name (as in a zip).
+      const read = await Promise.all(
+        files.map(async (f) => ({ name: f.webkitRelativePath.split('/').slice(1).join('/') || f.name, data: new Uint8Array(await f.arrayBuffer()) }))
+      )
       return api.importFiles(read)
     },
     // The browser's print dialog, laid out by the same print styles. Its

@@ -44,6 +44,7 @@ const win = await app.firstWindow()
 win.on('pageerror', (e) => console.error('page error:', e.message))
 await win.getByText('Your workspace is empty.').waitFor()
 await win.locator('.sidebar-action', { hasText: 'Import' }).click()
+await win.locator('.menu-item', { hasText: 'Files…' }).click()
 await win.locator('.toast', { hasText: 'Imported 2 pages' }).waitFor({ timeout: 60_000 })
 
 const r = await win.evaluate(async () => {
@@ -85,4 +86,86 @@ const got = levels.rows.map((x) => `${x.title}=${name(x.props[status.id])}`).joi
 if (!got.includes('Past Simple=Done') || !got.includes('Can=In progress') || status.options.length !== 3) fail(`status values: ${got}`)
 
 await app.close()
+
+// ---- the same student from Notion's HTML export (an unzipped folder) ----------------
+// Databases are boxes linking to their CSV; a full-page database also gets a page of
+// its own; an unnamed database's CSV is "Untitled Database" but its folder "Untitled";
+// two classes share a title; the icon is a photo; a page links to another.
+const { mkdirSync } = await import('node:fs')
+const folder = join(dataDir, 'html-export')
+const page = (title, body, header = '') =>
+  `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title><style>body{margin:0} /* Notion's styles */</style></head><body><article class="page sans"><header>${header}<h1 class="page-title">${title}</h1><table class="properties"><tbody></tbody></table></header><div class="page-body">${body}</div></article></body></html>`
+const dated = (title, iso, body) =>
+  page(title, body, '').replace('<tbody></tbody>', `<tbody><tr class="property-row property-row-date"><th>Date</th><td><time datetime="${iso}">${new Date(iso + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</time></td></tr></tbody>`)
+const files = {
+  'Ana Aluna 11111111111111111111111111111111.html': page(
+    'Ana Aluna',
+    '<div class="collection-content"><h4 class="collection-title">4 Classes a Month</h4><a href="Ana%20Aluna/4%20Classes%20a%20Month%2022222222222222222222222222222222_all.csv"><code>…</code></a><br/></div>' +
+      '<h2>Classes &amp; Content</h2><figure class="link-to-page"><a href="Ana%20Aluna/2026%2033333333333333333333333333333333.html">2026</a></figure>' +
+      '<h2>Progress</h2><div class="collection-content"><h4 class="collection-title"></h4><a href="Ana%20Aluna/Untitled%20Database%2044444444444444444444444444444444_all.csv"><code>…</code></a><br/></div>',
+    '<div class="page-header-icon undefined"><img class="icon" src="attachments/aaaa/ana.png"/></div>'
+  ),
+  'Ana Aluna/4 Classes a Month 22222222222222222222222222222222_all.csv': `${bom}Property,1/4,2/4\nMarch,Yes,No\n`,
+  'Ana Aluna/2026 33333333333333333333333333333333.html': page('2026', '<a href="2026%2033333333333333333333333333333333_all.csv"><code>2026_all.csv</code></a><br/><div style="font-size:0.7em"><b>Metadata: Filters &amp; Sorts</b></div>'),
+  'Ana Aluna/2026 33333333333333333333333333333333_all.csv': `${bom}Class,Date\nPhrasal Verbs,"May 1, 2026"\nPhrasal Verbs,"November 6, 2026"\nNumbers,"January 29, 2026"\n`,
+  'Ana Aluna/2026/Phrasal Verbs 55555555555555555555555555555555.html': dated('Phrasal Verbs', '2026-11-06', '<p>Second class: what is she starting to do?</p>'),
+  'Ana Aluna/2026/Phrasal Verbs 66666666666666666666666666666666.html': dated('Phrasal Verbs', '2026-05-01', '<p>First class: is your house close?</p>'),
+  'Ana Aluna/2026/Numbers 77777777777777777777777777777777.html': dated('Numbers', '2026-01-29', '<p>One, two, three.</p><figure class="image"><a href="../../attachments/bbbb/image.png"><img src="../../attachments/bbbb/image.png"/></a></figure>'),
+  'Ana Aluna/Untitled Database 44444444444444444444444444444444_all.csv': `${bom}Content,Level,Status\nPast Simple,A2,Done\n`,
+  'Ana Aluna/Untitled/Past Simple 88888888888888888888888888888888.html': page('Past Simple', '<p>Regular and irregular verbs.</p>')
+}
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDEgAUwBAHsTAgN/0qkGAAAAAElFTkSuQmCC', 'base64')
+for (const [path, text] of Object.entries(files)) {
+  mkdirSync(join(folder, path, '..'), { recursive: true })
+  writeFileSync(join(folder, path), text)
+}
+for (const dir of ['attachments/aaaa', 'attachments/bbbb']) mkdirSync(join(folder, dir), { recursive: true })
+writeFileSync(join(folder, 'attachments/aaaa/ana.png'), png)
+writeFileSync(join(folder, 'attachments/bbbb/image.png'), png)
+
+const app2 = await electron.launch({
+  args: ['.', '--no-sandbox', '--disable-gpu'],
+  env: { ...process.env, RODRIGOTION_DATA_DIR: mkdtempSync(join(tmpdir(), 'rodrigotion-notionhtml-')), RODRIGOTION_IMPORT_FOLDER: folder }
+})
+const win2 = await app2.firstWindow()
+win2.on('pageerror', (e) => console.error('page error:', e.message))
+await win2.getByText('Your workspace is empty.').waitFor()
+await win2.locator('.sidebar-action', { hasText: 'Import' }).click()
+await win2.locator('.menu-item', { hasText: 'A folder…' }).click()
+await win2.locator('.toast', { hasText: /^Imported/ }).waitFor({ timeout: 60_000 })
+const h = await win2.evaluate(async () => {
+  const api = window.rodrigotion
+  const tree = await api.listTree()
+  const ana = tree.find((p) => p.title === 'Ana Aluna')
+  const anaPage = await api.getPage(ana.id)
+  const dbs = []
+  for (const d of await api.listDatabases()) {
+    const q = await api.queryDatabase(d.id, null)
+    const rows = []
+    for (const row of q.rows) {
+      const p = await api.getPage(row.id)
+      rows.push({ title: row.title, props: row.props, text: p.content ?? '' })
+    }
+    dbs.push({ title: d.title, inline: d.inline, pageId: d.pageId, parentId: tree.find((p) => p.id === d.pageId)?.parentId ?? null, props: q.database.properties, rows })
+  }
+  return { tree: tree.map((p) => ({ id: p.id, title: p.title, parentId: p.parentId, databaseId: p.databaseId })), ana: { id: ana.id, icon: anaPage.icon, blocks: JSON.parse(anaPage.content) }, dbs }
+})
+const top = h.tree.filter((p) => !p.parentId && !p.databaseId).map((p) => p.title)
+if (top.join() !== 'Ana Aluna') fail(`HTML: top-level pages ${top}`)
+if (!h.ana.icon?.startsWith('rodrigotion-file://')) fail(`HTML: icon ${h.ana.icon}`)
+const anaTypes = h.ana.blocks.map((b) => b.type).join(',')
+if (anaTypes !== 'database,heading,pageLink,heading,database,paragraph' && anaTypes !== 'database,heading,pageLink,heading,database') fail(`HTML: Ana's blocks ${anaTypes}`)
+const log2 = h.dbs.find((d) => d.title === '2026')
+if (!log2 || log2.inline || log2.parentId !== h.ana.id) fail('HTML: 2026 is not a full-page database under Ana')
+if (h.ana.blocks.find((b) => b.type === 'pageLink').props.pageId !== log2.pageId) fail('HTML: the page link does not open 2026')
+if (h.tree.some((p) => p.title === '2026' && !p.databaseId && h.tree.filter((q) => q.title === '2026').length > 1)) fail('HTML: 2026 came in twice')
+const dateId = log2.props.find((p) => p.type === 'date').id
+const pv = log2.rows.filter((x) => x.title === 'Phrasal Verbs').map((x) => `${x.props[dateId]}:${x.text.includes('First class') ? 'first' : x.text.includes('Second class') ? 'second' : '?'}`)
+if (pv.sort().join() !== '2026-05-01:first,2026-11-06:second') fail(`HTML: same-named classes ${pv}`)
+if (!log2.rows.find((x) => x.title === 'Numbers').text.includes('rodrigotion-file://')) fail('HTML: class picture missing')
+const grammar = h.dbs.find((d) => d.props.some((p) => p.name === 'Level'))
+if (!grammar.inline || !['', 'Untitled database'].includes(grammar.title) || grammar.pageId !== h.ana.id) fail(`HTML: grammar database ${JSON.stringify({ inline: grammar.inline, title: grammar.title })}`)
+if (!grammar.rows[0].text.includes('Regular and irregular')) fail('HTML: the Untitled folder page was not matched to its row')
+if (!h.dbs.find((d) => d.title === '4 Classes a Month')?.inline) fail('HTML: 4 Classes a Month is not inline')
+await app2.close()
 console.log('notion import smoke test passed')

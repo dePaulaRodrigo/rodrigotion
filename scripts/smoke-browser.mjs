@@ -118,6 +118,7 @@ await tab.locator('.tree-title', { hasText: 'Made in the window' }).waitFor({ ti
 // Importing with the browser's file picker.
 const chooser = tab.waitForEvent('filechooser')
 await tab.locator('.sidebar-action', { hasText: 'Import' }).click()
+await tab.locator('.menu-item', { hasText: 'Files…' }).click()
 await (await chooser).setFiles(importFile)
 await tab.locator('.tree-title', { hasText: 'Imported lesson' }).waitFor()
 await tab.locator('.bn-editor', { hasText: 'This came in through the browser.' }).waitFor()
