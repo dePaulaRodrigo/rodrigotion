@@ -54,6 +54,8 @@ export interface RodrigotionApi {
   listTrash(): Promise<TrashItem[]>
   restorePage(id: string): Promise<void>
   deleteForever(id: string): Promise<void>
+  /** Deletes everything in the trash for good; returns how many pages. */
+  emptyTrash(): Promise<number>
   logEvent(type: EventType, pageId?: string | null, data?: Record<string, unknown>): Promise<void>
   getSettings(): Promise<Settings>
   // databases
@@ -163,6 +165,7 @@ export const API_METHODS = [
   'listTrash',
   'restorePage',
   'deleteForever',
+  'emptyTrash',
   'logEvent',
   'getSettings',
   'listDatabases',

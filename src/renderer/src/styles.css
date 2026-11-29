@@ -2928,3 +2928,46 @@ body.col-resizing {
 .sidebar-selection button.danger {
   color: #e03e3e;
 }
+
+/* The word counter, bottom right of the page (not in presentations or PDFs). */
+.page-area {
+  position: relative;
+}
+.word-count {
+  position: absolute;
+  right: 18px;
+  bottom: 10px;
+  z-index: 5;
+  font-size: 12px;
+  color: var(--text-soft);
+  background: var(--bg);
+  padding: 2px 8px;
+  border-radius: 6px;
+  pointer-events: auto;
+  user-select: none;
+  opacity: 0.85;
+}
+.presenting .word-count {
+  display: none;
+}
+@media print {
+  .word-count {
+    display: none;
+  }
+}
+
+/* Trash footer: the note on the left, "Empty trash" on the right. */
+.trash-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.trash-empty-confirm {
+  margin-left: auto;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}

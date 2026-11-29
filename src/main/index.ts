@@ -64,6 +64,7 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   listTrash: () => ws().listTrash(),
   restorePage: (id) => ws().restorePage(id),
   deleteForever: (id) => ws().deleteForever(id),
+  emptyTrash: () => ws().emptyTrash(),
   logEvent: (type, pageId, data) => ws().logEvent(type, pageId ?? null, data ?? null),
   getSettings: () => ws().settings,
   listDatabases: () => ws().listDatabases(),
@@ -310,6 +311,7 @@ function changeOf(method: ApiMethod, args: unknown[], result: unknown): { pageId
     case 'trashPage':
     case 'restorePage':
     case 'deleteForever':
+    case 'emptyTrash':
     case 'setRowProp':
       return { pageIds: id ? [id] : [], tree: true }
     case 'restoreHistory':

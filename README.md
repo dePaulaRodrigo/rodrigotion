@@ -271,6 +271,9 @@ sidebar) has "Back up now" and "Open data folder".
 | F5        | Presentation mode    |
 | Alt+← / Alt+→ (or Ctrl+[ / Ctrl+], or the mouse's side buttons) | Back / forward through the pages visited |
 | Ctrl-click / Shift-click in the sidebar | Select several pages (Delete moves them to the trash, with Undo) |
+
+The bottom right of each page shows how many words it has (and how many are
+selected). The Trash panel has "Empty trash" to delete everything in it for good.
 | Ctrl+.    | Same box, at the cursor |
 | Right-click in text, or click on selected text | Formatting, turn into, colours |
 

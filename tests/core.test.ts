@@ -97,6 +97,24 @@ describe('trash', () => {
     expect(titles(b.id)).toEqual(['C'])
   })
 
+  it('empties the trash for good, leaving other pages alone', () => {
+    const keep = ws.createPage(null, 'Keep')
+    const a = ws.createPage(null, 'A')
+    ws.createPage(a.id, 'A child')
+    const b = ws.createPage(null, 'B')
+    const d = ws.createDatabase(null, false, 'Old table')
+    ws.createRow(d.id, { title: 'row' })
+    ws.trashPage(a.id)
+    ws.trashPage(b.id)
+    ws.trashPage(d.pageId)
+    expect(ws.emptyTrash()).toBe(5)
+    expect(ws.listTrash()).toEqual([])
+    expect(ws.getPage(a.id)).toBeNull()
+    expect(ws.listTree().map((p) => p.title)).toEqual(['Keep'])
+    expect(ws.getPage(keep.id)?.title).toBe('Keep')
+    expect(ws.emptyTrash()).toBe(0)
+  })
+
   it('restores to the top level when the parent is gone', () => {
     const a = ws.createPage(null, 'A')
     const b = ws.createPage(a.id, 'B')

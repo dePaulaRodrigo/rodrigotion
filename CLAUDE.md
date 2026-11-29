@@ -179,6 +179,17 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    stageRestore uses unzipFileTo. Tests: tests/unzip.test.ts (+fixtures).
    His export has no "Students" page (students are top-level in Notion's
    workspace export); suggested exporting that page alone from Notion.
+   v0.7.3: Workspace.emptyTrash (API emptyTrash, event trash_empty; Trash
+   panel footer button with one confirmation); word counter (shared/
+   wordCount.ts countWords/wordsIn; Editor onWordCount after typing pauses
+   and on selection change; .word-count bottom right of .page-area, hidden in
+   presentations/print). Tests: tests/wordCount.test.ts, core emptyTrash,
+   smoke:export (counter, empty trash).
+   His Notion (seen via the Notion connector): top-level "Notion" database →
+   row "Work" → page "Students" → inline databases "Active Students" /
+   "Inactive Students" (rows = student pages) + "Student Achievements". The
+   workspace export dropped that chain and some students (e.g. Thiago
+   Freitas, Marcio Eduardo); advised exporting "Work" (or "Students") alone.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

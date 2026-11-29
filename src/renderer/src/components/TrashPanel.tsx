@@ -13,6 +13,9 @@ interface Props {
   onError: (message: string) => void
 }
 
+/** `confirming` value while "Empty trash" waits for its confirmation. */
+const EMPTY = '\u0000empty'
+
 export function TrashPanel({ onClose, onChanged, onError }: Props): React.JSX.Element {
   const [items, setItems] = useState<TrashItem[] | null>(null)
   const [filter, setFilter] = useState('')
@@ -43,6 +46,7 @@ export function TrashPanel({ onClose, onChanged, onError }: Props): React.JSX.El
   }
 
   const shown = (items ?? []).filter((i) => fold(i.title).includes(fold(filter)))
+  const total = (items ?? []).reduce((n, i) => n + 1 + i.descendantCount, 0)
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -87,7 +91,25 @@ export function TrashPanel({ onClose, onChanged, onError }: Props): React.JSX.El
             </div>
           ))}
         </div>
-        <div className="panel-footer">Pages in the trash are deleted automatically after 30 days.</div>
+        <div className="panel-footer trash-footer">
+          {confirming !== EMPTY && <span>Pages in the trash are deleted automatically after 30 days.</span>}
+          {items !== null && items.length > 0 &&
+            (confirming === EMPTY ? (
+              <span className="trash-empty-confirm">
+                Delete all {total} {total === 1 ? 'page' : 'pages'} forever?
+                <button className="small-button danger" onClick={() => run(async () => void (await api.emptyTrash()))}>
+                  Empty trash
+                </button>
+                <button className="small-button" onClick={() => setConfirming(null)}>
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button className="small-button" onClick={() => setConfirming(EMPTY)}>
+                Empty trash
+              </button>
+            ))}
+        </div>
       </div>
     </div>
   )

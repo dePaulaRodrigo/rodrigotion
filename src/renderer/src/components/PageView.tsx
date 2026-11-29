@@ -84,6 +84,7 @@ export function PageView(props: Props): React.JSX.Element {
     return Math.max(0, (frame.clientWidth * img.naturalHeight) / img.naturalWidth - frame.clientHeight)
   }
   const editorRef = useRef<EditorHandle>(null)
+  const [words, setWords] = useState<{ total: number; selected: number } | null>(null)
 
   // A different page was opened: show its title. A new, empty page gets the cursor.
   useEffect(() => {
@@ -352,6 +353,7 @@ export function PageView(props: Props): React.JSX.Element {
               toolbarOn={props.toolbarOn}
               editable
               onError={props.onError}
+              onWordCount={(total, selected) => setWords({ total, selected })}
             />
           )}
 
@@ -368,6 +370,12 @@ export function PageView(props: Props): React.JSX.Element {
           </div>)}
         </div>
       </div>
+
+      {words && page.kind !== 'database' && (
+        <div className="word-count" title="Words on this page (not counting the title or databases)">
+          {words.selected > 0 ? `${words.selected.toLocaleString('en')} of ${words.total.toLocaleString('en')} words` : `${words.total.toLocaleString('en')} ${words.total === 1 ? 'word' : 'words'}`}
+        </div>
+      )}
 
       {picker && (
         <IconPicker

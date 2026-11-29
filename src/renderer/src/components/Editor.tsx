@@ -4,6 +4,7 @@
 // already-selected text, or with Ctrl+. — never just because text is selected —
 // unless settings say otherwise.
 
+import { countWords, wordsIn } from '@shared/wordCount'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { filterSuggestionItems, type PartialBlock } from '@blocknote/core'
 import { SideMenuController, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
@@ -36,6 +37,8 @@ interface Props {
   toolbarOn: 'rightclick' | 'shortcut' | 'selection'
   editable: boolean
   onError: (message: string) => void
+  /** Words on the page, and in the selection (0 when nothing is selected). */
+  onWordCount?: (total: number, selected: number) => void
 }
 
 /**
@@ -93,6 +96,41 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       return stored.url
     }
   })
+
+  // The word counter: recounted shortly after typing stops, and when the
+  // selection changes (for "12 of 340 words").
+  const countTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onWordCount = useRef(props.onWordCount)
+  onWordCount.current = props.onWordCount
+  const words = useRef({ total: 0, selected: 0 })
+  const report = (): void => onWordCount.current?.(words.current.total, words.current.selected)
+  const recount = (): void => {
+    words.current.total = countWords(editor.document)
+    report()
+  }
+  const recountSoon = (): void => {
+    if (countTimer.current) clearTimeout(countTimer.current)
+    countTimer.current = setTimeout(recount, 300)
+  }
+  const recountSelection = (): void => {
+    let selected = 0
+    try {
+      selected = editor.getSelectedText() ? wordsIn(editor.getSelectedText()) : 0
+    } catch {
+      selected = 0
+    }
+    if (selected !== words.current.selected) {
+      words.current.selected = selected
+      report()
+    }
+  }
+  useEffect(() => {
+    recount()
+    return () => {
+      if (countTimer.current) clearTimeout(countTimer.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor])
 
   useImperativeHandle(ref, () => ({
     focusStart: () => {
@@ -307,7 +345,9 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
         formattingToolbar={props.toolbarOn === 'selection'}
         slashMenu={false}
         sideMenu={false}
+        onSelectionChange={recountSelection}
         onChange={() => {
+          recountSoon()
           if (!dirty.current) dirtySince.current = Date.now()
           dirty.current = true
           if (timer.current) clearTimeout(timer.current)

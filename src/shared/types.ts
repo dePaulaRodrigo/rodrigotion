@@ -125,6 +125,7 @@ export type EventType =
   | 'quick_find'
   | 'backup'
   | 'workspace_export'
+  | 'trash_empty'
   | 'history_nav'
   | 'workspace_restore'
   | 'settings_change'

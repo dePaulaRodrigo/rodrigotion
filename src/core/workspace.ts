@@ -209,6 +209,18 @@ export class Workspace {
     this.events.log('page_delete', id, { count })
   }
 
+  /** Deletes everything in the trash for good. Returns how many pages went. */
+  emptyTrash(): number {
+    const roots = (this.db.prepare('SELECT id FROM pages WHERE trash_root = id').all() as { id: string }[]).map((r) => r.id)
+    let count = 0
+    for (const id of roots) {
+      count += (this.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE trash_root = ?').get(id) as { n: number }).n
+      this.deleteForever(id)
+    }
+    this.events.log('trash_empty', null, { pages: count })
+    return count
+  }
+
   // ---- databases -----------------------------------------------------------
 
   createDatabase(parentId: string | null, inline: boolean, title = ''): Database {
