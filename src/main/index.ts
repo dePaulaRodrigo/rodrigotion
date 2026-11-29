@@ -3,14 +3,14 @@
 
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, session, shell } from 'electron'
 import { pathToFileURL } from 'node:url'
-import { existsSync, readFileSync, statSync, writeFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve as resolvePath, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
 import { Workspace } from '@core/workspace'
 import { FILE_SCHEME } from '@core/files'
-import { IMPORTABLE } from '@core/importer'
+import { IMPORTABLE, filesInFolder, filesInZip, type SourceFile } from '@core/importer'
 import { applyPendingRestore, exportWorkspace, stageRestore } from '@core/exporter'
 import { Connector } from './connector'
 import { WebServer } from './webServer'
@@ -152,7 +152,15 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
       ]
     })
     if (result.canceled) return []
-    const files = result.filePaths.map((p) => ({ path: basename(p), data: new Uint8Array(readFileSync(p)) }))
+    // A zip is unpacked to a folder on disk first and each file read only when
+    // needed: a Notion export can be 600 MB+, too much to hold in memory twice.
+    const scratch = join(ws().dataDir, '.import-tmp')
+    rmSync(scratch, { recursive: true, force: true })
+    const files: SourceFile[] = []
+    result.filePaths.forEach((p, i) => {
+      if (/\.zip$/i.test(p)) files.push(...filesInZip(p, join(scratch, String(i))))
+      else files.push({ path: basename(p), read: () => new Uint8Array(readFileSync(p)) })
+    })
     // Images next to a picked .md/.html file (e.g. Notion's "Page/" folder) are found on disk,
     // but only inside the folder the file was picked from.
     const folder = dirname(result.filePaths[0])
@@ -161,7 +169,11 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
       if (!full.startsWith(folder + sep) || !existsSync(full) || !statSync(full).isFile()) return null
       return new Uint8Array(readFileSync(full))
     }
-    return ws().prepareImport(files, extra)
+    try {
+      return ws().prepareImport(files, extra)
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
   },
   pickFolder: async () => {
     if (!mainWindow) return null
@@ -201,19 +213,9 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     if (result.canceled || !result.filePaths[0]) return []
     const root = result.filePaths[0]
     // Every file in the folder, named by its path starting with the folder's own
-    // name: the import then lands in one page named after the folder.
-    const files: { path: string; data: Uint8Array }[] = []
-    const walk = (dir: string, rel: string): void => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith('.')) continue
-        const full = join(dir, entry.name)
-        const path = rel ? `${rel}/${entry.name}` : entry.name
-        if (entry.isDirectory()) walk(full, path)
-        else if (entry.isFile()) files.push({ path, data: new Uint8Array(readFileSync(full)) })
-      }
-    }
-    walk(root, basename(root))
-    return ws().prepareImport(files)
+    // name (the import then lands in one page named after the folder), each
+    // read only when needed.
+    return ws().prepareImport(filesInFolder(root, basename(root)))
   },
   importFiles: (files) => {
     if (!Array.isArray(files)) throw new Error('Nothing to import.')

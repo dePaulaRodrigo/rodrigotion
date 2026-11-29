@@ -19,15 +19,15 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  readSync,
   renameSync,
   rmSync,
   statSync,
   writeSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
-import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
+import { join, relative, sep } from 'node:path'
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
+import { unzipFileTo } from './unzip'
 import type { PropertyDef, PropertyValue } from '@shared/types'
 import type { Workspace } from './workspace'
 import { blocksToMarkdown, parseBlocks, type Names } from './claude/markdown'
@@ -130,47 +130,9 @@ export async function exportWorkspace(ws: Workspace, target: string): Promise<Ex
 export function stageRestore(dataDir: string, zipPath: string): void {
   const pending = join(dataDir, PENDING)
   rmSync(pending, { recursive: true, force: true })
-  mkdirSync(pending, { recursive: true })
   try {
-    let failure: Error | null = null
-    const open: Set<number> = new Set()
-    const unzip = new Unzip((file) => {
-      const name = file.name
-      // Only our own parts, and never a path that climbs out of the folder.
-      const wanted = name === 'workspace.db' || name === 'settings.json' || (name.startsWith('files/') && !name.endsWith('/'))
-      const safe = !name.split('/').some((part) => part === '..' || part === '') && !name.includes('\\') && !name.startsWith('/')
-      if (!wanted || !safe) return
-      const out = join(pending, ...name.split('/'))
-      mkdirSync(dirname(out), { recursive: true })
-      const fd = openSync(out, 'w')
-      open.add(fd)
-      file.ondata = (err, chunk, final) => {
-        if (err) failure = err
-        else writeSync(fd, chunk)
-        if (final || err) {
-          closeSync(fd)
-          open.delete(fd)
-        }
-      }
-      file.start()
-    })
-    unzip.register(UnzipInflate)
-
-    const fd = openSync(zipPath, 'r')
-    try {
-      const buf = Buffer.alloc(1 << 20)
-      for (;;) {
-        const n = readSync(fd, buf, 0, buf.length, null)
-        if (n === 0) break
-        unzip.push(new Uint8Array(buf.subarray(0, n)), false)
-        if (failure) throw failure
-      }
-      unzip.push(new Uint8Array(0), true)
-      if (failure) throw failure
-    } finally {
-      closeSync(fd)
-      for (const f of open) closeSync(f)
-    }
+    // Only our own parts (unzipFileTo also refuses names that climb out).
+    unzipFileTo(zipPath, pending, (name) => name === 'workspace.db' || name === 'settings.json' || name.startsWith('files/'))
     if (!existsSync(join(pending, 'workspace.db'))) {
       throw new Error("This file isn't a Rubicon export (it has no workspace.db inside).")
     }

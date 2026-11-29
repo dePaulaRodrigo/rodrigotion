@@ -6,7 +6,9 @@
 // text into editor blocks happens in the window, where the editor lives.
 
 import { unzipSync } from 'fflate'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, dirname, extname, join, normalize } from 'node:path'
+import { unzipFileTo } from './unzip'
 import type { ImportedDoc } from '@shared/types'
 import type { StoredFile } from './files'
 
@@ -24,7 +26,53 @@ const MEDIA = /\.(png|jpe?g|gif|webp|bmp|avif|svg|mp3|m4a|ogg|oga|wav|flac|aac|o
 export interface SourceFile {
   /** Path inside the zip, or the file name for a single file. Uses "/" separators. */
   path: string
-  data: Uint8Array
+  /** The bytes, or `read` to fetch them only when needed (files on disk). */
+  data?: Uint8Array
+  read?: () => Uint8Array
+}
+
+/** A source file's bytes (read from disk at this moment if it's a lazy one). */
+export function bytesOf(f: SourceFile): Uint8Array {
+  return f.data ?? f.read?.() ?? new Uint8Array(0)
+}
+
+/**
+ * Every file under `root`, named "<prefix>/<path inside>", read only when
+ * needed. A .zip inside is unpacked next to itself first (into "<name>/").
+ */
+export function filesInFolder(root: string, prefix: string): SourceFile[] {
+  const out: SourceFile[] = []
+  const walk = (dir: string, rel: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const full = join(dir, entry.name)
+      const path = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) walk(full, path)
+      else if (entry.isFile()) out.push({ path, read: () => new Uint8Array(readFileSync(full)) })
+    }
+  }
+  walk(root, prefix)
+  return out
+}
+
+/**
+ * Unpacks a .zip on disk into `dest` and lists its files (lazily read). Zips
+ * inside it (Notion splits big exports into "Part-1.zip"…) are unpacked too.
+ */
+export function filesInZip(zipPath: string, dest: string, depth = 0): SourceFile[] {
+  unzipFileTo(zipPath, dest)
+  const out: SourceFile[] = []
+  for (const f of filesInFolder(dest, '')) {
+    if (/\.zip$/i.test(f.path) && depth < 2) {
+      const inner = join(dest, ...f.path.split('/'))
+      const where = inner.replace(/\.zip$/i, '')
+      const innerFiles = filesInZip(inner, where, depth + 1)
+      rmSync(inner, { force: true })
+      const base = f.path.replace(/\.zip$/i, '')
+      out.push(...innerFiles.map((g) => ({ ...g, path: `${base}/${g.path}` })))
+    } else out.push(f)
+  }
+  return out
 }
 
 /** "Lesson 12 – Food 1f2e3d...(32 hex).md" → "Lesson 12 – Food". */
@@ -40,7 +88,7 @@ export function expandZips(files: SourceFile[], depth = 0): SourceFile[] {
   const out: SourceFile[] = []
   for (const f of files) {
     if (/\.zip$/i.test(f.path) && depth < 2) {
-      const entries = unzipSync(f.data)
+      const entries = unzipSync(bytesOf(f))
       const inner = Object.entries(entries)
         .filter(([p]) => !p.endsWith('/') && !p.startsWith('__MACOSX/'))
         .map(([p, data]) => ({ path: p, data }))
@@ -141,7 +189,7 @@ export function prepareImport(
       const f = byName.get(basename(name).toLowerCase())
       if (!f || !MEDIA.test(f.path)) return null
       try {
-        return store(basename(f.path), f.data).url
+        return store(basename(f.path), bytesOf(f)).url
       } catch {
         return null
       }
@@ -156,7 +204,8 @@ export function prepareImport(
     if (!MEDIA.test(rel)) return null
     const path = normalize(join(dirname(docPath), rel)).replace(/\\/g, '/')
     if (stored.has(path)) return stored.get(path)!
-    const data = byPath.get(path)?.data ?? extra(path)
+    const found = byPath.get(path)
+    const data = found ? bytesOf(found) : extra(path)
     if (!data || data.byteLength === 0) return null
     try {
       const url = store(basename(path), data).url
@@ -176,9 +225,10 @@ export function prepareImport(
         title: titleFromFileName(d.path) || 'Untitled',
         kind
       }
-      if (kind === 'pdf') doc.data = d.data
+      const raw = bytesOf(d)
+      if (kind === 'pdf') doc.data = raw
       else {
-        let text = new TextDecoder().decode(d.data).replace(/^﻿/, '')
+        let text = new TextDecoder().decode(raw).replace(/^﻿/, '')
         if (kind === 'html') {
           // Notion repeats ~16 KB of its own styles in every page: not content.
           text = text.replace(/<style[\s\S]*?<\/style>/gi, '')
@@ -212,7 +262,7 @@ export function prepareImport(
         key,
         parentKey: up === '.' ? null : parentOf(up),
         // Notion's export folder is called "Export-<id>" (unzipped: "<id>_Export-<id>").
-        title: /(^|_)Export-[0-9a-f-]{8,}$/i.test(name) ? 'Notion import' : titleFromFileName(name) || 'Untitled',
+        title: /(^|_)Export-[0-9a-f-]{8,}(-Part-\d+)?$/i.test(name) ? 'Notion import' : titleFromFileName(name) || 'Untitled',
         kind: 'markdown',
         text: ''
       })

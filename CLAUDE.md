@@ -171,6 +171,14 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    CSS: database block never shows BlockNote's selected-node tint (pages that
    start with a database opened with it selected); .bn-block with a
    background colour is rounded too (BlockNote paints it there as well).
+   v0.7.2 (his 634 MB Notion zip crashed the app): core/unzip.ts unzipFileTo
+   reads the central directory (ZIP64 too) and writes one entry at a time;
+   importer SourceFile may be lazy ({path, read}); filesInZip (unpacks to
+   <data>/.import-tmp/, inner zips too) and filesInFolder; main's pickImport*
+   use them (peak main memory for a 630 MB zip: 1.8 GB → 0.47 GB).
+   stageRestore uses unzipFileTo. Tests: tests/unzip.test.ts (+fixtures).
+   His export has no "Students" page (students are top-level in Notion's
+   workspace export); suggested exporting that page alone from Notion.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built
