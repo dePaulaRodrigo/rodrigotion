@@ -229,6 +229,19 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    inline tables). Test: smoke-notion part 3. Release workflow: a release job
    makes the GitHub release first, then each build uploads its installer
    straight to it (artifact storage filled up at 9.3 GB and blocked releases).
+   v1.0.0 (29 Nov 2026, his list for 1.0): selected-block tint hidden for
+   pageLink and toc too; inline databases fold (block prop `open`, default
+   false = folded; slash/turn-into-inline insert open: true; DatabaseView
+   collapsed/onToggle, .db-fold ▸ + .db-folded-title with row count);
+   gallery cards show no page icons and honour the cover's coverY
+   (DatabaseRow.coverY); page outline (components/PageOutline.tsx: 3+
+   headings → lines at the right of .page-area, list on hover, click scrolls
+   .page-scroll, active = last heading above the top; Editor onOutline with
+   the word count recount). Importer: a link whose address has an unclosed
+   "(" (Notion cut the file name) gets it as %28; "Untitled abcd-wxyz" folders
+   ↔ "Untitled Database <id>" CSVs; holder titles drop the code. Checked
+   against his real 2.2 GB import through the connector (structure right, no
+   CSV links left).
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

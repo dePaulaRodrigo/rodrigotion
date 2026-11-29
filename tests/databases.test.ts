@@ -209,3 +209,19 @@ describe('turn into page / inline', () => {
     expect(() => ws.setDatabaseInline(d.id, true)).toThrow(/top level/)
   })
 })
+
+describe('gallery cards', () => {
+  it("use the page's cover where it was positioned, else the first picture", () => {
+    const d = ws.createDatabase(null, false, 'Notion')
+    const work = ws.createRow(d.id, { title: 'Work' })
+    ws.updatePage(work.id, { cover: 'rodrigotion-file://file/' + 'a'.repeat(64) + '.jpg', coverY: 20 })
+    const body = ws.createRow(d.id, { title: 'Body' })
+    ws.savePageContent(body.id, JSON.stringify([{ id: 'i', type: 'image', props: { url: 'rodrigotion-file://file/' + 'b'.repeat(64) + '.png' }, children: [] }]))
+    const rows = ws.queryDatabase(d.id, null).rows
+    const card = (t: string) => rows.find((r) => r.title === t)!
+    expect(card('Work').cover).toContain('aaaa')
+    expect(card('Work').coverY).toBe(20)
+    expect(card('Body').cover).toContain('bbbb')
+    expect(card('Body').coverY).toBe(50)
+  })
+})

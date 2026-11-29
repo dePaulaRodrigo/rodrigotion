@@ -5,6 +5,7 @@
 // unless settings say otherwise.
 
 import { countWords, wordsIn } from '@shared/wordCount'
+import { outlineOf, type OutlineHeading } from './PageOutline'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { filterSuggestionItems, type PartialBlock } from '@blocknote/core'
 import { SideMenuController, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
@@ -39,6 +40,8 @@ interface Props {
   onError: (message: string) => void
   /** Words on the page, and in the selection (0 when nothing is selected). */
   onWordCount?: (total: number, selected: number) => void
+  /** The page's headings, for the outline at the right (after typing pauses). */
+  onOutline?: (headings: OutlineHeading[]) => void
 }
 
 /**
@@ -104,9 +107,12 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   onWordCount.current = props.onWordCount
   const words = useRef({ total: 0, selected: 0 })
   const report = (): void => onWordCount.current?.(words.current.total, words.current.selected)
+  const onOutline = useRef(props.onOutline)
+  onOutline.current = props.onOutline
   const recount = (): void => {
     words.current.total = countWords(editor.document)
     report()
+    onOutline.current?.(outlineOf(editor.document))
   }
   const recountSoon = (): void => {
     if (countTimer.current) clearTimeout(countTimer.current)

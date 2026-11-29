@@ -2872,10 +2872,11 @@ body.col-resizing {
   color: #e03e3e;
 }
 
-/* A database block clicked into stays "selected" as a whole block; BlockNote's
-   blue selected-block tint then sat on the table for good. Notion shows none. */
-.editor-wrap .bn-block-content[data-content-type='database'].ProseMirror-selectednode > *::after,
-.editor-wrap .ProseMirror-selectednode > .bn-block-content[data-content-type='database'] > *::after {
+/* Blocks without text (a database, a link to a page, a table of contents) get
+   "selected" as a whole when clicked or when the page opens on them; BlockNote's
+   blue selected-block tint then sat on them for good. Notion shows none. */
+.editor-wrap .bn-block-content:is([data-content-type='database'], [data-content-type='pageLink'], [data-content-type='toc']).ProseMirror-selectednode > *::after,
+.editor-wrap .ProseMirror-selectednode > .bn-block-content:is([data-content-type='database'], [data-content-type='pageLink'], [data-content-type='toc']) > *::after {
   display: none;
 }
 
@@ -2970,4 +2971,161 @@ body.col-resizing {
   align-items: center;
   gap: 6px;
   color: var(--text);
+}
+
+/* Inline databases fold away to their title (a ▸ beside it, as in Notion toggles). */
+.db-inline-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.db-inline-head .db-inline-title {
+  margin-bottom: 0;
+}
+.db-inline:not(.db-folded) .db-inline-head {
+  margin-bottom: 4px;
+}
+.db-fold {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: none;
+  color: var(--text-soft);
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+.db-fold:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.db-fold svg {
+  transition: transform 0.12s ease;
+}
+.db-fold.open svg {
+  transform: rotate(90deg);
+}
+.db-folded-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  margin: 0;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  border-radius: 4px;
+  text-align: left;
+}
+.db-folded-title:hover {
+  background: var(--hover);
+}
+.db-folded-count {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-soft);
+}
+
+/* The page outline (Notion's): lines at the right edge, the list on hover. */
+.page-outline {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  display: flex;
+  justify-content: flex-end;
+  max-height: 70vh;
+}
+.page-outline-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+  padding: 10px 4px 10px 16px; /* a wider strip to point at */
+  cursor: pointer;
+}
+.page-outline-line {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-faint, rgba(55, 53, 47, 0.25));
+}
+.page-outline-line.level-1 {
+  width: 18px;
+}
+.page-outline-line.level-2 {
+  width: 13px;
+}
+.page-outline-line.level-3 {
+  width: 9px;
+}
+.page-outline-line.active {
+  background: var(--text);
+}
+.page-outline-panel {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 250px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--surface, var(--bg));
+  box-shadow: 0 0 0 1px var(--border), 0 8px 24px rgba(15, 15, 15, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.page-outline-item {
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-soft);
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: none;
+}
+/* Long headings: two lines at most, ending in "…". */
+.page-outline-item span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.page-outline-item.level-2 {
+  padding-left: 20px;
+}
+.page-outline-item.level-3 {
+  padding-left: 32px;
+}
+.page-outline-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.page-outline-item.active {
+  color: #2383e2;
+}
+@media (max-width: 900px) {
+  .page-outline {
+    display: none;
+  }
+}
+@media print {
+  .page-outline {
+    display: none;
+  }
 }

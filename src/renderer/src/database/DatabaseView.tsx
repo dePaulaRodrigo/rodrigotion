@@ -8,7 +8,7 @@ import { bridge, useDataVersion } from '../bridge'
 import { displayTitle } from '../tree'
 import { FileDown, MoreHorizontal, PageIcon, Plus } from '../icons'
 import { Menu } from '../components/Menu'
-import { ArrowUpDown, ChevronDown, Filter, LayoutGrid, Settings2, Table2 } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, ChevronRight, Filter, LayoutGrid, Settings2, Table2 } from 'lucide-react'
 import { Cell, valueOf } from './Cell'
 import { opsFor, Tag, TypeIcon } from './model'
 import { Popover } from './Popover'
@@ -20,13 +20,19 @@ interface Props {
   inline: boolean
   onError: (m: string) => void
   onExportPdfs?: (rowIds: string[], variant: 'student' | 'teacher') => void
+  /**
+   * Inline only: shown folded (just its title and row count) when true;
+   * `onToggle` folds or unfolds it. Left out = always shown.
+   */
+  collapsed?: boolean
+  onToggle?: () => void
 }
 
 const LI = { size: 15, strokeWidth: 1.7 }
 const MIN_WIDTH = 80
 const DEFAULT_WIDTH = 180
 
-export function DatabaseView({ databaseId, inline, onError, onExportPdfs }: Props): React.JSX.Element {
+export function DatabaseView({ databaseId, inline, onError, onExportPdfs, collapsed, onToggle }: Props): React.JSX.Element {
   const [data, setData] = useState<DatabaseQuery | null>(null)
   const [viewId, setViewId] = useState<string | null>(null)
   const [pop, setPop] = useState<{ kind: string; rect: DOMRect; prop?: PropertyDef; viewId?: string } | null>(null)
@@ -106,9 +112,42 @@ export function DatabaseView({ databaseId, inline, onError, onExportPdfs }: Prop
   const open = (e: React.MouseEvent, kind: string, extra: Partial<NonNullable<typeof pop>> = {}): void =>
     setPop({ kind, rect: (e.currentTarget as HTMLElement).getBoundingClientRect(), ...extra })
 
+  // A folded inline database: its title and how many rows, nothing else.
+  const fold = inline && onToggle && (
+    <button
+      className={`db-fold${collapsed ? '' : ' open'}`}
+      title={collapsed ? 'Show this database' : 'Fold this database away'}
+      aria-label={collapsed ? 'Show this database' : 'Fold this database away'}
+      aria-expanded={!collapsed}
+      onClick={onToggle}
+    >
+      <ChevronRight size={18} strokeWidth={2} />
+    </button>
+  )
+  if (inline && collapsed && onToggle) {
+    return (
+      <div className="db db-inline db-folded" contentEditable={false} onKeyDown={(e) => e.stopPropagation()}>
+        <div className="db-inline-head">
+          {fold}
+          <button className="db-folded-title" onClick={onToggle}>
+            {displayTitle(database.title) || 'Untitled database'}
+            <span className="db-folded-count">
+              {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+            </span>
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`db ${inline ? 'db-inline' : 'db-full'}`} contentEditable={false} onKeyDown={(e) => e.stopPropagation()}>
-      {inline && <InlineTitle databaseId={database.id} title={database.title} onSaved={changed} onError={onError} />}
+      {inline && (
+        <div className="db-inline-head">
+          {fold}
+          <InlineTitle databaseId={database.id} title={database.title} onSaved={changed} onError={onError} />
+        </div>
+      )}
 
       <div className="db-bar">
         <div className="db-tabs">
@@ -559,12 +598,11 @@ function Gallery({ columns, rows, view, database, onChanged, onError, onNew }: G
       {rows.map((r) => (
         <div key={r.id} className="db-card" onClick={() => bridge.open(r.id)}>
           {view.cardPreview !== false && (
-            <div className="db-card-cover">{r.cover ? <img src={r.cover} alt="" /> : <span className="db-card-icon"><PageIcon icon={r.icon} size={32} /></span>}</div>
+            // The page's cover (as positioned on the page), or a plain card; no page icons here.
+            <div className="db-card-cover">{r.cover && <img src={r.cover} alt="" style={{ objectPosition: `center ${r.coverY}%` }} />}</div>
           )}
           <div className="db-card-body">
-            <div className="db-card-title">
-              {(view.cardPreview === false || r.cover) && <PageIcon icon={r.icon} size={15} />} {displayTitle(r.title)}
-            </div>
+            <div className="db-card-title">{displayTitle(r.title) || 'Untitled'}</div>
             {shown.map((p) => {
               const v = valueOf(p, r)
               if (v === null || v === '' || (Array.isArray(v) && v.length === 0)) return null

@@ -202,6 +202,14 @@ put(`Notion/Work/Students/Active Students/Ana Borgo/${L21}.md`, `# 2021 Lessons\
 put(`Notion/Work/Students/Active Students/Ana Borgo/${L21}_all.csv`, '\uFEFFClass,Date\nConditionals,"July 19, 2021"\nHoneybees,"July 26, 2021"\n')
 put(`Notion/Work/Students/Active Students/Ana Borgo/2021 Lessons/Conditionals 4b87f7d3be574eb3b28d105e54283fa7.md`, '# Conditionals\n\nDate: July 19, 2021\n\nIf I were you, I would study.')
 put(`Notion/Work/Students/Active Students/Ana Borgo/${M26}_all.csv`, '\uFEFFProperty,1/4,2/4\nJunho,Yes,Yes\nJulho,Yes,No\n')
+// A title Notion cut off mid-bracket ("…(Ana Borgo,  <id>"), linked from a sentence.
+const MD = 'Moving Day — Phrasal Verbs Text (Ana Borgo,  40f29c6264428105b0e6c2646a0cd94b'
+put(`Notion/Work/${MD}.md`, '# Moving Day — Phrasal Verbs Text (Ana Borgo, B1)\n\nShe moved house.')
+put(`Notion/${W}.md`, `# Work\n\n[Students](Work/${enc(S)}.md)\n\nToday: [Moving Day — Phrasal Verbs Text (Ana Borgo, B1)](Work/${enc(MD)}.md) for Ana.`)
+// An unnamed database next to another "Untitled": its rows' folder is "Untitled 3f82-208d".
+put('Notion/Untitled Database 3f829c6264428030835ed012dc81208d_all.csv', '\uFEFFName\nShelf item\n')
+put('Notion/Untitled 3f82-208d/Shelf item 4a1b29c6264428030835ed012dc81200.md', '# Shelf item\n\nOn the shelf.')
+put('Notion/Untitled 3f529c6264428034ac15d48fd9dfa59b.md', '# Untitled\n\nAnother untitled page.')
 
 const app3 = await electron.launch({
   args: ['.', '--no-sandbox', '--disable-gpu'],
@@ -232,9 +240,26 @@ const m = await win3.evaluate(async () => {
     months: byTitle('4 Classes a Month 2026') && { inline: byTitle('4 Classes a Month 2026').inline, pageId: byTitle('4 Classes a Month 2026').pageId },
     conditionals: conditionals.content ?? '',
     loose: tree.filter((p) => ['2021 Lessons', '4 Classes a Month 2026'].includes(p.title) && !p.databaseId).length,
-    conditionalsId: lessonRows.find((r) => r.title === 'Conditionals').id
+    conditionalsId: lessonRows.find((r) => r.title === 'Conditionals').id,
+    work: await (async () => {
+      const notionDb = byTitle('Notion')
+      const row = (await api.queryDatabase(notionDb.id, null)).rows.find((r) => r.title === 'Work')
+      return (await api.getPage(row.id)).content ?? ''
+    })(),
+    movingId: tree.find((p) => p.title.startsWith('Moving Day'))?.id,
+    coded: tree.filter((p) => / [0-9a-f]{4}-[0-9a-f]{4}$/.test(p.title)).map((p) => p.title),
+    shelf: await (async () => {
+      for (const d of dbs) {
+        const rows = (await api.queryDatabase(d.id, null)).rows
+        if (rows.some((r) => r.title === 'Shelf item')) return d.title || '(untitled)'
+      }
+      return null
+    })()
   }
 })
+if (!m.movingId || !m.work.includes(`#page/${m.movingId}`)) fail(`Markdown: link to a page whose name Notion cut off mid-bracket: ${m.work.slice(0, 600)}`)
+if (m.coded.length) fail(`Markdown: Notion's folder codes in page titles: ${m.coded}`)
+if (!m.shelf) fail('Markdown: the "Untitled 3f82-208d" folder did not become the rows of its Untitled database')
 // A link inside text to another imported page opens that page.
 const inText = JSON.stringify(m.anaBlocks)
 if (!inText.includes(`#page/${m.conditionalsId}`)) fail(`Markdown: the link to Conditionals inside text was not pointed at the page: ${inText.slice(-400)}`)

@@ -129,6 +129,22 @@ const tint = await win.evaluate(() => {
 })
 if (tint === 'missing' || tint.drawn) throw new Error('database block shows the selected-block tint: ' + JSON.stringify(tint))
 console.log('inline database clicked:', JSON.stringify(tint))
+// Folding: new inline databases start open; the ▸ folds one to its title and row
+// count, and it stays folded when the page is opened again.
+await win.locator('.db-inline .db-table').first().waitFor()
+await win.locator('.db-fold').first().click()
+await win.locator('.db-folded').first().waitFor()
+await shot('db-3b-folded.png')
+await win.waitForTimeout(800) // the page saves
+const foldedTitle = await win.locator('.page-title').first().inputValue().catch(() => '')
+await win.keyboard.press('Alt+ArrowLeft')
+await win.waitForFunction((t) => !document.title.startsWith(t), foldedTitle || 'Lesson template')
+await win.keyboard.press('Alt+ArrowRight')
+await win.locator('.db-folded').first().waitFor()
+if (await win.locator('.db-inline .db-table').count()) throw new Error('folded database shows its table after reopening the page')
+await win.locator('.db-folded-title').first().click()
+await win.locator('.db-inline .db-table').first().waitFor()
+console.log('inline database folds and unfolds: ok')
 await shot('db-3-template.png')
 await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
 await win.locator('.db-new-more').click()

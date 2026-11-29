@@ -249,9 +249,10 @@ const PageLink = createReactBlockSpec(
 // ---- inline database -------------------------------------------------------------
 
 const InlineDatabase = createReactBlockSpec(
-  { type: 'database', propSchema: { databaseId: { default: '' } }, content: 'none' },
+  // open: unfolded (false = only its title shows; new and imported ones start folded).
+  { type: 'database', propSchema: { databaseId: { default: '' }, open: { default: false } }, content: 'none' },
   {
-    render: ({ block }) =>
+    render: ({ block, editor }) =>
       block.props.databaseId ? (
         <div className="db-block" contentEditable={false}>
           <DatabaseView
@@ -259,6 +260,8 @@ const InlineDatabase = createReactBlockSpec(
             inline
             onError={(m) => bridge.error(m)}
             onExportPdfs={(ids, variant) => bridge.exportPdfs(ids, variant)}
+            collapsed={!block.props.open}
+            onToggle={() => editor.updateBlock(block, { props: { open: !block.props.open } })}
           />
         </div>
       ) : (
@@ -450,7 +453,7 @@ export function slashMenuItems(editor: AppEditor): DefaultReactSuggestionItem[] 
         const host = bridge.get().currentPageId
         if (!host) return
         void api.createDatabase(host, true, '').then(
-          (d) => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id } }),
+          (d) => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id, open: true } }),
           (e) => bridge.error(String(e))
         )
       }
@@ -557,6 +560,6 @@ export async function linkedViewItems(editor: AppEditor, query: string): Promise
     aliases: ['linked', 'linked view', 'view', 'link database', ...(d.title ? [d.title.toLowerCase()] : [])],
     group: 'Linked view of a database',
     icon: <ArrowUpRight size={18} strokeWidth={1.75} />,
-    onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id } })
+    onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { databaseId: d.id, open: true } })
   }))
 }

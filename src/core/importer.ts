@@ -182,7 +182,11 @@ function* prepareSteps(
     shortFolders.set(`${bare} ${id.slice(0, 4).toLowerCase()}-${id.slice(-4).toLowerCase()}`, k)
     // A database without a name: its CSV is "Untitled Database <id>" but its
     // folder of row pages is just "Untitled".
-    if (/(^|\/)Untitled Database$/.test(bare)) alias(bare.replace(/Untitled Database$/, 'Untitled'), k)
+    if (/(^|\/)Untitled Database$/.test(bare)) {
+      alias(bare.replace(/Untitled Database$/, 'Untitled'), k)
+      // …and when it has same-named neighbours, "Untitled abcd-wxyz".
+      shortFolders.set(`${bare.replace(/Untitled Database$/, 'Untitled')} ${id.slice(0, 4).toLowerCase()}-${id.slice(-4).toLowerCase()}`, k)
+    }
   }
   // Which folders exist: a plain "X" folder belongs to the one "X" whose coded
   // folder isn't there.
@@ -280,6 +284,10 @@ function* prepareSteps(
             return url ? `${attr}="${url}"` : all
           })
         } else if (kind === 'markdown') {
+          // Notion shortens long file names, which can cut a title's "(…)" in
+          // half: a link address with an unclosed "(" isn't a link in Markdown.
+          // Written as %28 it is (and still names the same file).
+          text = text.replace(/\]\(([^\s<>()]*\([^\s<>()]*\.[a-z0-9]{1,5})\)/gi, (_all, dest: string) => `](${dest.replace(/\(/g, '%28')})`)
           text = text.replace(/(!?\[[^\]]*\]\()(<[^>]+>|[^)\s]+)((?:\s+"[^"]*")?\))/g, (all, open: string, link: string, close: string) => {
             const url = resolveMedia(d.path, link.replace(/^<|>$/g, ''))
             return url ? `${open}${url}${close}` : all
@@ -310,7 +318,9 @@ function* prepareSteps(
         key,
         parentKey: up === '.' ? null : parentOf(up),
         // Notion's export folder is called "Export-<id>" (unzipped: "<id>_Export-<id>").
-        title: /(^|_)Export-[0-9a-f-]{8,}(-Part-\d+)?$/i.test(name) ? 'Notion import' : titleFromFileName(name) || 'Untitled',
+        title: /(^|_)Export-[0-9a-f-]{8,}(-Part-\d+)?$/i.test(name)
+          ? 'Notion import'
+          : (titleFromFileName(name) || 'Untitled').replace(/ [0-9a-f]{4}-[0-9a-f]{4}$/i, ''), // Notion's "X abcd-wxyz" code
         kind: 'markdown',
         text: ''
       })

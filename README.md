@@ -273,6 +273,11 @@ sidebar) has "Back up now" and "Open data folder".
 | Alt+← / Alt+→ (or Ctrl+[ / Ctrl+], or the mouse's side buttons) | Back / forward through the pages visited |
 | Ctrl-click / Shift-click in the sidebar | Select several pages (Delete moves them to the trash, with Undo) |
 
+Pages with three or more headings show an outline at the right edge: point at
+it for the list of headings, click one to jump there. Databases inside a page
+fold away to their title (click ▸ beside it); a gallery view of a database uses
+each page's cover.
+
 The bottom right of each page shows how many words it has (and how many are
 selected). The Trash panel has "Empty trash" to delete everything in it for good.
 | Ctrl+.    | Same box, at the cursor |

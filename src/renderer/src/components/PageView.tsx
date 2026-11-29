@@ -1,6 +1,7 @@
 // The open page: breadcrumb bar, icon, title and (for now) the list of sub-pages.
 // The block editor replaces the placeholder body in phase 2.
 
+import { PageOutline, type OutlineHeading } from './PageOutline'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ClaudeAccess, Page, PageSummary } from '@shared/types'
 import { displayTitle } from '../tree'
@@ -85,6 +86,9 @@ export function PageView(props: Props): React.JSX.Element {
   }
   const editorRef = useRef<EditorHandle>(null)
   const [words, setWords] = useState<{ total: number; selected: number } | null>(null)
+  const [headings, setHeadings] = useState<OutlineHeading[]>([])
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  // (Each page's editor reports its own headings when it opens.)
 
   // A different page was opened: show its title. A new, empty page gets the cursor.
   useEffect(() => {
@@ -237,7 +241,7 @@ export function PageView(props: Props): React.JSX.Element {
         </div>
       </div>
 
-      <div className="page-scroll">
+      <div className="page-scroll" ref={setScroller}>
         {page.cover && (
           <div
             ref={coverRef}
@@ -354,6 +358,7 @@ export function PageView(props: Props): React.JSX.Element {
               editable
               onError={props.onError}
               onWordCount={(total, selected) => setWords({ total, selected })}
+              onOutline={setHeadings}
             />
           )}
 
@@ -370,6 +375,8 @@ export function PageView(props: Props): React.JSX.Element {
           </div>)}
         </div>
       </div>
+
+      {!props.presenting && page.kind !== 'database' && <PageOutline headings={headings} scroller={scroller} />}
 
       {words && page.kind !== 'database' && (
         <div className="word-count" title="Words on this page (not counting the title or databases)">

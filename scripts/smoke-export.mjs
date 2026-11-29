@@ -96,6 +96,28 @@ await win.locator('.word-count', { hasText: /^5 of 5 words$/ }).waitFor()
 await win.screenshot({ path: join(shots, 'export-4-words.png') })
 console.log('word counter: ok')
 
+// Page outline: with 3+ headings, lines at the right; the list opens on hover and
+// a click scrolls to that heading.
+await win.evaluate(async () => {
+  const api = window.rodrigotion
+  const p = await api.createPage(null, 'Long page')
+  const t = (x) => [{ type: 'text', text: x, styles: {} }]
+  const blocks = []
+  for (const h of ['First part', 'Second part', 'Third part']) {
+    blocks.push({ id: h, type: 'heading', props: { level: 2 }, content: t(h), children: [] })
+    for (let i = 0; i < 25; i++) blocks.push({ id: h + i, type: 'paragraph', content: t('Line ' + i), children: [] })
+  }
+  await api.savePageContent(p.id, JSON.stringify(blocks))
+})
+await win.reload()
+await win.locator('.sidebar .tree-title', { hasText: 'Long page' }).click()
+await win.locator('.page-outline-line').nth(2).waitFor()
+await win.locator('.page-outline-lines').hover()
+await win.locator('.page-outline-item', { hasText: 'Third part' }).click()
+await win.waitForFunction(() => document.querySelector('.page-scroll').scrollTop > 400)
+await win.locator('.page-outline-item.active', { hasText: 'Third part' }).waitFor()
+console.log('page outline: ok')
+
 // Empty trash: everything in it goes for good, after one confirmation.
 await win.locator('.sidebar .tree-title', { hasText: 'Pick A' }).click()
 await win.locator('.sidebar .tree-title', { hasText: 'Pick C' }).click({ modifiers: ['Shift'] })

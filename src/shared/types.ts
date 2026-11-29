@@ -363,8 +363,10 @@ export interface DatabaseRow {
   computed: Record<string, PropertyValue>
   createdAt: number
   updatedAt: number
-  /** First image in the page, for gallery cards. */
+  /** The page's cover, else its first image, for gallery cards. */
   cover: string | null
+  /** Which part of the page's own cover shows (0 top … 100 bottom); 50 for a first image. */
+  coverY: number
 }
 
 export interface DatabaseQuery {

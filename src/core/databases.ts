@@ -418,7 +418,7 @@ export class DatabaseStore {
         blocks.map((b) => {
           if (b?.type === 'pageLink' && b.props?.pageId === own.id) {
             shown = true
-            return { ...b, type: 'database', props: { databaseId: id } }
+            return { ...b, type: 'database', props: { databaseId: id, open: true } }
           }
           if (b?.type === 'database' && b.props?.databaseId === id) shown = true
           return Array.isArray(b?.children) ? { ...b, children: swap(b.children as typeof blocks) } : b
@@ -431,7 +431,7 @@ export class DatabaseStore {
         /* an unreadable body: just add the database */
       }
       blocks = swap(blocks)
-      if (!shown) blocks.push({ type: 'database', props: { databaseId: id }, children: [] })
+      if (!shown) blocks.push({ type: 'database', props: { databaseId: id, open: true }, children: [] })
       this.pages.setContent(host.id, JSON.stringify(blocks))
       return this.get(id)
     })
@@ -592,7 +592,8 @@ export class DatabaseStore {
       computed,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
-      cover: p.cover ?? firstImage(p.content)
+      cover: p.cover ?? firstImage(p.content),
+      coverY: p.cover ? p.coverY : 50
     }
   }
 }
