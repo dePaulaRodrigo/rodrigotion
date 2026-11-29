@@ -57,6 +57,14 @@ export function App(): React.JSX.Element {
   /** 1 = 100%. Changed with Ctrl +/−/0, Ctrl + mouse wheel or the page menu. */
   const [zoom, setZoom] = useState(1)
   useEffect(() => host.onZoom(setZoom), [])
+  // While an import is being read (before its pages are made): how far it is.
+  useEffect(
+    () =>
+      host.onImportProgress(({ stage, done, total }) =>
+        setToast(`${stage === 'unpacking' ? 'Unpacking the zip' : 'Reading the pages'}… ${done.toLocaleString('en')} of ${total.toLocaleString('en')}`)
+      ),
+    []
+  )
 
   const children = useMemo(() => childMap(pages), [pages])
   useTimeOnPage(page?.id ?? null)

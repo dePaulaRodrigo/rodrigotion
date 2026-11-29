@@ -34,6 +34,11 @@ const host: RodrigotionHost = {
     ipcRenderer.on('claude-changed', fn)
     return () => ipcRenderer.removeListener('claude-changed', fn)
   },
+  onImportProgress: (listener) => {
+    const fn = (_event: unknown, p: { stage: 'unpacking' | 'reading'; done: number; total: number }): void => listener(p)
+    ipcRenderer.on('import-progress', fn)
+    return () => ipcRenderer.removeListener('import-progress', fn)
+  },
   onZoom: (listener) => {
     const fn = (_event: unknown, zoom: number): void => listener(zoom)
     ipcRenderer.on('zoom', fn)

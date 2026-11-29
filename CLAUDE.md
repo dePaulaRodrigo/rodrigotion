@@ -203,6 +203,18 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    orphan database rows; the 30-day purge goes through deleteForever (sub-
    pages' history was left behind). Editor keeps changes dirty when a save
    fails; browser tab saves use fetch keepalive under 60 KB.
+   v0.7.5 (his big zip import and Empty trash froze the app — Ubuntu's "not
+   responding" — for 20 s+): long main-process work now runs as generators
+   driven by async wrappers that yield every 15 ms (importer prepareSteps/
+   prepareImportAsync + breathe(); unzip unzipSteps/unzipFileToAsync;
+   Workspace.unusedFileSteps/removeUnusedFilesAsync; exporter awaits breathe
+   per file; stageRestore is async). Import progress → 'import-progress'
+   (host.onImportProgress; toasts "Unpacking the zip… / Reading the pages…").
+   Trash: Workspace.deleteTrashed(roots) deletes in ONE transaction (one disk
+   sync, not one per page; 2,641 pages 776 → 90 ms on a fast disk); used by
+   deleteForever, emptyTrash and the 30-day purge; emptyTrash leaves files to
+   removeUnusedFilesAsync in the background (main). PageStore.deleteForever
+   removed. Measured freeze for a 630 MB zip: 21 s → 0.3–0.5 s.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

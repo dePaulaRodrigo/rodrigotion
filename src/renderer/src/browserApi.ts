@@ -120,7 +120,8 @@ function makeHost(): RodrigotionHost {
       connect()
       return () => listeners.delete(listener)
     },
-    onZoom: () => () => undefined
+    onZoom: () => () => undefined,
+    onImportProgress: () => () => undefined
   }
 }
 

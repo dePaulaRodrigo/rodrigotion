@@ -214,7 +214,7 @@ describe('cleaning up', () => {
     for (const f of [inPage, inHistoryOnly, asIcon, fresh]) expect(exists(f.url)).toBe(true)
   })
 
-  it('empty trash takes the pages\' pictures and their databases with them', () => {
+  it('empty trash takes the pages\' pictures and their databases with them', async () => {
     const pic = ws.storeFile('a.png', new Uint8Array([1, 2]))
     const host = ws.createPage(null, 'Host')
     ws.savePageContent(host.id, image(pic.url))
@@ -225,6 +225,8 @@ describe('cleaning up', () => {
     expect(exists(pic.url)).toBe(true) // still in the trash: kept
     expect(ws.removeUnusedFiles()).toBe(0)
     ws.emptyTrash()
+    // The pictures go just after (in the app: in the background, pausing as it goes).
+    expect(await ws.removeUnusedFilesAsync()).toBe(1)
     expect(exists(pic.url)).toBe(false)
     expect((ws.db.prepare('SELECT COUNT(*) AS n FROM databases').get() as { n: number }).n).toBe(0)
   })

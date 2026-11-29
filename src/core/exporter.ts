@@ -27,7 +27,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
-import { listZip, unzipFileTo } from './unzip'
+import { listZip, unzipFileToAsync } from './unzip'
+import { breathe } from './importer'
 import type { PropertyDef, PropertyValue } from '@shared/types'
 import type { Workspace } from './workspace'
 import { blocksToMarkdown, parseBlocks, type Names } from './claude/markdown'
@@ -106,10 +107,14 @@ export async function exportWorkspace(ws: Workspace, target: string): Promise<Ex
       add(`files/${rel}`, new Uint8Array(readFileSync(full)), false)
       fileNames.push(`files/${rel}`)
       fileCount++
+      await breathe() // keeps the app answering during a big export
     }
 
     const pages = readablePages(ws)
-    for (const p of pages) add(p.path, text(p.text), true)
+    for (const p of pages) {
+      add(p.path, text(p.text), true)
+      await breathe()
+    }
 
     zip.end()
     if (failure) throw failure
@@ -124,7 +129,7 @@ export async function exportWorkspace(ws: Workspace, target: string): Promise<Ex
     const missing = expected.filter((n) => !inZip.has(n))
     if (missing.length) throw new Error(`The export is incomplete (${missing.length} missing, e.g. ${missing[0]}). Nothing was saved; try again.`)
     const pagesInCopy = countPages(dbCopy)
-    unzipFileTo(partial, join(work, 'check'), (n) => n === 'workspace.db')
+    await unzipFileToAsync(partial, join(work, 'check'), (n) => n === 'workspace.db')
     const check = checkDatabase(join(work, 'check', 'workspace.db'))
     if (!check.ok) throw new Error(`The database in the export didn't pass its check (${check.problem}). Nothing was saved; try again.`)
     if (check.pages !== pagesInCopy) throw new Error(`The export has ${check.pages} pages but the workspace has ${pagesInCopy}. Nothing was saved; try again.`)
@@ -145,12 +150,12 @@ export async function exportWorkspace(ws: Workspace, target: string): Promise<Ex
  * settings.json and files/). Throws, leaving nothing behind, if the zip isn't
  * a Rubicon export. The app must restart for it to take effect.
  */
-export function stageRestore(dataDir: string, zipPath: string): void {
+export async function stageRestore(dataDir: string, zipPath: string): Promise<void> {
   const pending = join(dataDir, PENDING)
   rmSync(pending, { recursive: true, force: true })
   try {
     // Only our own parts (unzipFileTo also refuses names that climb out).
-    unzipFileTo(zipPath, pending, (name) => name === 'workspace.db' || name === 'settings.json' || name.startsWith('files/'))
+    await unzipFileToAsync(zipPath, pending, (name) => name === 'workspace.db' || name === 'settings.json' || name.startsWith('files/'))
     if (!existsSync(join(pending, 'workspace.db'))) {
       throw new Error("This file isn't a Rubicon export (it has no workspace.db inside).")
     }

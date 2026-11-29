@@ -34,7 +34,7 @@ import type {
   UsageStats
 } from '@shared/types'
 import { isImageIcon } from '@shared/icon'
-import { openDatabase } from './db'
+import { openDatabase, transaction } from './db'
 import { PageStore } from './pages'
 import { EventLog } from './events'
 import { Backups } from './backups'
@@ -43,7 +43,7 @@ import { FileStore, type StoredFile } from './files'
 import { History } from './history'
 import { DatabaseStore } from './databases'
 import { usageStats } from './stats'
-import { prepareImport, type SourceFile } from './importer'
+import { breathe, prepareImport, prepareImportAsync, type SourceFile } from './importer'
 import { effectiveAccess, type AccessInfo } from './claude/access'
 
 export interface WorkspaceOptions {
@@ -106,10 +106,10 @@ export class Workspace {
   async maintenance(): Promise<{ purged: string[]; compacted: number; backups: BackupInfo[] }> {
     // Same path as "Delete forever": the sub-pages' history goes too.
     const purged = this.pages.expiredTrash(this.settings.trash.days)
-    for (const id of purged) this.deleteForever(id)
+    if (purged.length) this.events.log('page_delete', null, { count: this.deleteTrashed(purged), expired: purged.length })
     this.history.purge(this.settings.history.days)
     const compacted = this.events.compact(this.settings.stats.rawEventDays)
-    this.removeUnusedFiles()
+    await this.removeUnusedFilesAsync()
     const backups = await this.backups.runIfDue()
     for (const b of backups) this.events.log('backup', null, { kind: b.kind, name: b.name })
     return { purged, compacted, backups }
@@ -171,6 +171,17 @@ export class Workspace {
     return file
   }
 
+  /** The same, pausing now and then so the app keeps answering (big imports). */
+  async prepareImportAsync(
+    files: SourceFile[],
+    extra?: (path: string) => Uint8Array | null,
+    onProgress?: (done: number, total: number) => void
+  ): Promise<ImportedDoc[]> {
+    const docs = await prepareImportAsync(files, (name, data) => this.storeFile(name, data), extra, onProgress)
+    this.events.log('page_import', null, { files: files.length, pages: docs.length })
+    return docs
+  }
+
   /** Reads files to import (images inside them are stored straight away). */
   prepareImport(files: SourceFile[], extra?: (path: string) => Uint8Array | null): ImportedDoc[] {
     const docs = prepareImport(files, (name, data) => this.storeFile(name, data), extra)
@@ -209,12 +220,43 @@ export class Workspace {
   }
 
   deleteForever(id: string): void {
-    const ids = (this.db.prepare('SELECT id FROM pages WHERE trash_root = ?').all(id) as { id: string }[]).map((r) => r.id)
-    const count = this.pages.deleteForever(id)
-    for (const pid of ids) this.history.deletePage(pid)
-    // A database whose page is gone (deleted with it) has nothing left to show.
-    this.db.prepare('DELETE FROM databases WHERE page_id NOT IN (SELECT id FROM pages)').run()
+    const count = this.deleteTrashed([id])
     this.events.log('page_delete', id, { count })
+  }
+
+  /**
+   * Deletes the given trashed pages (each with the sub-pages trashed with it)
+   * and their history, in one step written to disk once: emptying a trash of
+   * thousands of pages takes a moment, not one disk write per page.
+   */
+  private deleteTrashed(roots: string[]): number {
+    if (roots.length === 0) return 0
+    return transaction(this.db, () => {
+      let count = 0
+      const ids = this.db.prepare('SELECT id FROM pages WHERE trash_root = ?')
+      for (const root of roots) {
+        const row = this.db.prepare('SELECT trash_root FROM pages WHERE id = ?').get(root) as { trash_root: string | null } | undefined
+        if (!row) continue
+        if (row.trash_root !== root) throw new Error('Only pages in the trash can be deleted.')
+        for (const r of ids.all(root) as { id: string }[]) this.history.deletePage(r.id)
+        count += Number(this.db.prepare('DELETE FROM pages WHERE trash_root = ?').run(root).changes)
+      }
+      // A database whose page is gone (deleted with it) has nothing left to show.
+      this.db.prepare('DELETE FROM databases WHERE page_id NOT IN (SELECT id FROM pages)').run()
+      return count
+    })
+  }
+
+  /**
+   * Deletes everything in the trash for good. Returns how many pages went.
+   * Their pictures (ones no other page uses) are removed just after, in the
+   * background, by `removeUnusedFilesAsync`.
+   */
+  emptyTrash(): number {
+    const roots = (this.db.prepare('SELECT id FROM pages WHERE trash_root = id').all() as { id: string }[]).map((r) => r.id)
+    const count = this.deleteTrashed(roots)
+    this.events.log('trash_empty', null, { pages: count })
+    return count
   }
 
   /**
@@ -225,34 +267,40 @@ export class Workspace {
    * Returns how many files were removed.
    */
   removeUnusedFiles(graceMs = 2 * DAY_MS): number {
+    const steps = this.unusedFileSteps(graceMs)
+    for (;;) {
+      const r = steps.next()
+      if (r.done) return r.value
+    }
+  }
+
+  /** The same, pausing now and then so the app keeps answering (big workspaces). */
+  async removeUnusedFilesAsync(graceMs = 2 * DAY_MS): Promise<number> {
+    const steps = this.unusedFileSteps(graceMs)
+    for (;;) {
+      const r = steps.next()
+      if (r.done) return r.value
+      await breathe()
+    }
+  }
+
+  private *unusedFileSteps(graceMs: number): Generator<void, number> {
     const used = new Set<string>()
-    const collect = (sql: string): void => {
-      for (const row of this.db.prepare(sql).iterate() as Iterable<Record<string, string | null>>) {
-        for (const value of Object.values(row)) if (value) for (const m of value.matchAll(STORED_FILE)) used.add(m[0])
+    const sources = ['SELECT content, icon, cover, props FROM pages', 'SELECT content, icon, props FROM page_history', 'SELECT properties, views FROM databases']
+    for (const sql of sources) {
+      // Read in one go (a statement can't stay open across pauses), then scan.
+      const rows = this.db.prepare(sql).all() as Record<string, string | null>[]
+      for (let i = 0; i < rows.length; i++) {
+        for (const value of Object.values(rows[i])) if (value) for (const m of value.matchAll(STORED_FILE)) used.add(m[0])
+        if (i % 200 === 199) yield
       }
     }
-    collect('SELECT content, icon, cover, props FROM pages')
-    collect('SELECT content, icon, props FROM page_history')
-    collect('SELECT properties, views FROM databases')
     // File dates are real time (not the workspace clock tests can move).
     const removed = this.files.removeUnused(used, Date.now() - graceMs)
     if (removed > 0) this.events.log('files_cleanup', null, { removed })
     return removed
   }
 
-  /** Deletes everything in the trash for good. Returns how many pages went. */
-  emptyTrash(): number {
-    const roots = (this.db.prepare('SELECT id FROM pages WHERE trash_root = id').all() as { id: string }[]).map((r) => r.id)
-    let count = 0
-    for (const id of roots) {
-      count += (this.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE trash_root = ?').get(id) as { n: number }).n
-      this.deleteForever(id)
-    }
-    this.events.log('trash_empty', null, { pages: count })
-    // "Forever" includes their pictures (ones no other page uses).
-    this.removeUnusedFiles()
-    return count
-  }
 
   // ---- databases -----------------------------------------------------------
 

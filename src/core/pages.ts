@@ -378,18 +378,6 @@ export class PageStore {
     })
   }
 
-  /** Permanently deletes a trashed page and the sub-pages trashed with it. */
-  deleteForever(id: string): number {
-    return transaction(this.db, () => {
-      const root = this.db.prepare('SELECT trash_root FROM pages WHERE id = ?').get(id) as
-        | { trash_root: string | null }
-        | undefined
-      if (!root) return 0
-      if (root.trash_root !== id) throw new Error('Only pages in the trash can be deleted.')
-      return Number(this.db.prepare('DELETE FROM pages WHERE trash_root = ?').run(id).changes)
-    })
-  }
-
   /** Pages trashed longer ago than `trashDays` (the ones trashed directly). */
   expiredTrash(trashDays: number): string[] {
     const cutoff = this.now() - trashDays * DAY

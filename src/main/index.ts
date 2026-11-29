@@ -41,6 +41,17 @@ function ws(): Workspace {
   return workspace
 }
 
+/** Tells the window how far an import's reading has got (a few times a second). */
+function importProgress(stage: 'unpacking' | 'reading'): (done: number, total: number) => void {
+  let last = 0
+  return (done, total) => {
+    const t = Date.now()
+    if (t - last < 250 && done < total) return
+    last = t
+    mainWindow?.webContents.send('import-progress', { stage, done, total })
+  }
+}
+
 /** What the window is allowed to ask for. Each entry calls the core. */
 const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => unknown } = {
   appInfo: () => ({ version: app.getVersion(), dataDir: ws().dataDir, dev: DEV }),
@@ -64,7 +75,14 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   listTrash: () => ws().listTrash(),
   restorePage: (id) => ws().restorePage(id),
   deleteForever: (id) => ws().deleteForever(id),
-  emptyTrash: () => ws().emptyTrash(),
+  emptyTrash: () => {
+    const count = ws().emptyTrash()
+    // Their pictures go just after, in the background, pausing as it goes.
+    void ws()
+      .removeUnusedFilesAsync()
+      .catch((err) => console.error('Clean-up of unused files failed:', err))
+    return count
+  },
   logEvent: (type, pageId, data) => ws().logEvent(type, pageId ?? null, data ?? null),
   getSettings: () => ws().settings,
   listDatabases: () => ws().listDatabases(),
@@ -127,7 +145,7 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
       })
       if (answer.response !== 0) return false
     }
-    stageRestore(ws().dataDir, picked.filePaths[0])
+    await stageRestore(ws().dataDir, picked.filePaths[0])
     // Restart after this answer reaches the window; the swap happens on start.
     setTimeout(() => {
       if (!process.env.RODRIGOTION_NO_RELAUNCH) app.relaunch()
@@ -158,10 +176,10 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     const scratch = join(ws().dataDir, '.import-tmp')
     rmSync(scratch, { recursive: true, force: true })
     const files: SourceFile[] = []
-    result.filePaths.forEach((p, i) => {
-      if (/\.zip$/i.test(p)) files.push(...filesInZip(p, join(scratch, String(i))))
+    for (const [i, p] of result.filePaths.entries()) {
+      if (/\.zip$/i.test(p)) files.push(...(await filesInZip(p, join(scratch, String(i)), 0, importProgress('unpacking'))))
       else files.push({ path: basename(p), read: () => new Uint8Array(readFileSync(p)) })
-    })
+    }
     // Images next to a picked .md/.html file (e.g. Notion's "Page/" folder) are found on disk,
     // but only inside the folder the file was picked from.
     const folder = dirname(result.filePaths[0])
@@ -171,7 +189,7 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
       return new Uint8Array(readFileSync(full))
     }
     try {
-      return ws().prepareImport(files, extra)
+      return await ws().prepareImportAsync(files, extra, importProgress('reading'))
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
@@ -216,7 +234,7 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
     // Every file in the folder, named by its path starting with the folder's own
     // name (the import then lands in one page named after the folder), each
     // read only when needed.
-    return ws().prepareImport(filesInFolder(root, basename(root)))
+    return ws().prepareImportAsync(filesInFolder(root, basename(root)), undefined, importProgress('reading'))
   },
   importFiles: (files) => {
     if (!Array.isArray(files)) throw new Error('Nothing to import.')

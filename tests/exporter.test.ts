@@ -62,7 +62,7 @@ describe('whole-workspace export', () => {
     ws.createPage(null, 'Made after the export')
     ws.trashPage(page.id)
 
-    stageRestore(dir, target)
+    await stageRestore(dir, target)
     expect(restorePending(dir)).toBe(true)
     ws.close()
     const kept = applyPendingRestore(dir)!
@@ -90,23 +90,23 @@ describe('whole-workspace export', () => {
     expect(result.pages).toBe(live)
   })
 
-  it('refuses to restore an export whose database is damaged', () => {
+  it('refuses to restore an export whose database is damaged', async () => {
     const bad = join(out, 'damaged.zip')
     writeFileSync(bad, zipSync({ 'workspace.db': strToU8('SQLite format 3\u0000 but not really a database') }))
-    expect(() => stageRestore(dir, bad)).toThrow(/damaged/)
+    await expect(stageRestore(dir, bad)).rejects.toThrow(/damaged/)
     expect(restorePending(dir)).toBe(false)
   })
 
-  it('refuses a zip that is not an export, and never writes outside the folder', () => {
+  it('refuses a zip that is not an export, and never writes outside the folder', async () => {
     const bad = join(out, 'bad.zip')
     writeFileSync(bad, zipSync({ 'notes.txt': strToU8('hi') }))
-    expect(() => stageRestore(dir, bad)).toThrow(/isn't a Rubicon export/)
+    await expect(stageRestore(dir, bad)).rejects.toThrow(/isn't a Rubicon export/)
     expect(restorePending(dir)).toBe(false)
 
     const sneaky = join(out, 'sneaky.zip')
     writeFileSync(sneaky, zipSync({ 'workspace.db': strToU8('x'), 'files/../../evil.txt': strToU8('x') }))
     // Its database is fake, so it's refused too; either way nothing lands outside.
-    expect(() => stageRestore(dir, sneaky)).toThrow(/damaged/)
+    await expect(stageRestore(dir, sneaky)).rejects.toThrow(/damaged/)
     expect(existsSync(join(dir, '..', 'evil.txt'))).toBe(false)
     expect(existsSync(join(dir, '.restore-pending'))).toBe(false)
   })

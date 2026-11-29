@@ -8,7 +8,7 @@
 import { unzipSync } from 'fflate'
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, dirname, extname, join, normalize } from 'node:path'
-import { unzipFileTo } from './unzip'
+import { unzipFileToAsync } from './unzip'
 import type { ImportedDoc } from '@shared/types'
 import type { StoredFile } from './files'
 
@@ -59,14 +59,19 @@ export function filesInFolder(root: string, prefix: string): SourceFile[] {
  * Unpacks a .zip on disk into `dest` and lists its files (lazily read). Zips
  * inside it (Notion splits big exports into "Part-1.zip"…) are unpacked too.
  */
-export function filesInZip(zipPath: string, dest: string, depth = 0): SourceFile[] {
-  unzipFileTo(zipPath, dest)
+export async function filesInZip(
+  zipPath: string,
+  dest: string,
+  depth = 0,
+  onProgress?: (done: number, total: number) => void
+): Promise<SourceFile[]> {
+  await unzipFileToAsync(zipPath, dest, undefined, onProgress)
   const out: SourceFile[] = []
   for (const f of filesInFolder(dest, '')) {
     if (/\.zip$/i.test(f.path) && depth < 2) {
       const inner = join(dest, ...f.path.split('/'))
       const where = inner.replace(/\.zip$/i, '')
-      const innerFiles = filesInZip(inner, where, depth + 1)
+      const innerFiles = await filesInZip(inner, where, depth + 1, onProgress)
       rmSync(inner, { force: true })
       const base = f.path.replace(/\.zip$/i, '')
       out.push(...innerFiles.map((g) => ({ ...g, path: `${base}/${g.path}` })))
@@ -110,6 +115,45 @@ export function prepareImport(
   store: (name: string, data: Uint8Array) => StoredFile,
   extra: (path: string) => Uint8Array | null = () => null
 ): ImportedDoc[] {
+  const steps = prepareSteps(files, store, extra)
+  for (;;) {
+    const r = steps.next()
+    if (r.done) return r.value
+  }
+}
+
+/**
+ * The same, pausing every few milliseconds so the app keeps answering the
+ * system while a big export is read (otherwise Ubuntu shows "not responding").
+ */
+export async function prepareImportAsync(
+  files: SourceFile[],
+  store: (name: string, data: Uint8Array) => StoredFile,
+  extra: (path: string) => Uint8Array | null = () => null,
+  onProgress?: (done: number, total: number) => void
+): Promise<ImportedDoc[]> {
+  const steps = prepareSteps(files, store, extra)
+  for (;;) {
+    const r = steps.next()
+    if (r.done) return r.value
+    if (r.value) onProgress?.(r.value.done, r.value.total)
+    await breathe()
+  }
+}
+
+let lastBreath = 0
+/** Gives the app a moment to answer the system, at most every 15 ms. */
+export async function breathe(): Promise<void> {
+  if (Date.now() - lastBreath < 15) return
+  await new Promise((resolve) => setImmediate(resolve))
+  lastBreath = Date.now()
+}
+
+function* prepareSteps(
+  files: SourceFile[],
+  store: (name: string, data: Uint8Array) => StoredFile,
+  extra: (path: string) => Uint8Array | null
+): Generator<{ done: number; total: number } | void, ImportedDoc[]> {
   const all = expandZips(files)
   const byPath = new Map(all.map((f) => [normalize(f.path).replace(/\\/g, '/'), f]))
   // (Files in Notion's "attachments" folder belong to pages; they aren't pages.)
@@ -216,8 +260,7 @@ export function prepareImport(
     }
   }
 
-  const out = docs
-    .map((d): ImportedDoc => {
+  const convert = (d: SourceFile): ImportedDoc => {
       const kind = DOC_KINDS[extname(d.path).slice(1).toLowerCase()]
       const doc: ImportedDoc = {
         key: keyOf(d.path),
@@ -245,7 +288,12 @@ export function prepareImport(
         doc.text = text
       }
       return doc
-    })
+    }
+  const out: ImportedDoc[] = []
+  for (const d of docs) {
+    out.push(convert(d))
+    yield { done: out.length, total: docs.length } // a pause point for the async version
+  }
   // Pages for the folders that had none (parents first, so work out each one's
   // own parent before listing them).
   const holders: ImportedDoc[] = []

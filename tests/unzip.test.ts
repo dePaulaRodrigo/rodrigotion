@@ -42,11 +42,11 @@ describe('unzipping from disk', () => {
     expect([...readFileSync(join(dir, 'out', 'a', 'pic.png'))]).toEqual([1, 2, 3, 4, 5])
   })
 
-  it('never writes outside the folder, and opens zips inside the zip', () => {
+  it('never writes outside the folder, and opens zips inside the zip', async () => {
     const inner = zipSync({ 'Lesson.md': strToU8('# Lesson') })
     const path = join(dir, 'outer.zip')
     writeFileSync(path, zipSync({ '../evil.txt': strToU8('x'), 'Export-Part-1.zip': inner, 'ok.md': strToU8('# ok') }))
-    const files = filesInZip(path, join(dir, 'out'))
+    const files = await filesInZip(path, join(dir, 'out'))
     expect(existsSync(join(dir, 'evil.txt'))).toBe(false)
     expect(files.map((f) => f.path).sort()).toEqual(['Export-Part-1/Lesson.md', 'ok.md'])
     expect(new TextDecoder().decode(bytesOf(files.find((f) => f.path === 'ok.md')!))).toBe('# ok')

@@ -144,6 +144,8 @@ export interface RodrigotionHost {
   onClaudeChanged(listener: (change: { pageIds: string[]; tree: boolean }) => void): () => void
   /** The zoom changed (keyboard, mouse wheel or menu); 1 = 100%. */
   onZoom(listener: (zoom: number) => void): () => void
+  /** How far the main process is in reading an import (before pages are made). */
+  onImportProgress(listener: (p: { stage: 'unpacking' | 'reading'; done: number; total: number }) => void): () => void
 }
 
 export const API_METHODS = [

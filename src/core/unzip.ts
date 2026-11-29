@@ -100,11 +100,42 @@ function entries(fd: number): Entry[] {
  * (all by default). Returns the names written.
  */
 export function unzipFileTo(zipPath: string, dest: string, accept: (name: string) => boolean = () => true): string[] {
+  const steps = unzipSteps(zipPath, dest, accept)
+  for (;;) {
+    const r = steps.next()
+    if (r.done) return r.value
+  }
+}
+
+/** The same, pausing between files so the app keeps answering the system. */
+export async function unzipFileToAsync(
+  zipPath: string,
+  dest: string,
+  accept: (name: string) => boolean = () => true,
+  onProgress?: (done: number, total: number) => void
+): Promise<string[]> {
+  const steps = unzipSteps(zipPath, dest, accept)
+  for (;;) {
+    const r = steps.next()
+    if (r.done) return r.value
+    if (r.value) onProgress?.(r.value.done, r.value.total)
+    if (Date.now() - lastBreath >= 15) {
+      await new Promise((resolve) => setImmediate(resolve))
+      lastBreath = Date.now()
+    }
+  }
+}
+let lastBreath = 0
+
+function* unzipSteps(zipPath: string, dest: string, accept: (name: string) => boolean): Generator<{ done: number; total: number } | void, string[]> {
   mkdirSync(dest, { recursive: true })
   const fd = openSync(zipPath, 'r')
   const written: string[] = []
   try {
-    for (const entry of entries(fd)) {
+    const list = entries(fd)
+    let index = 0
+    for (const entry of list) {
+      index++
       const name = entry.name
       if (name.endsWith('/') || !safeZipName(name) || name.startsWith('__MACOSX/') || !accept(name)) continue
       // The local header repeats the name and has its own extra field: skip both.
@@ -120,6 +151,7 @@ export function unzipFileTo(zipPath: string, dest: string, accept: (name: string
       mkdirSync(dirname(out), { recursive: true })
       writeFileSync(out, data)
       written.push(name)
+      yield { done: index, total: list.length }
     }
   } finally {
     closeSync(fd)
