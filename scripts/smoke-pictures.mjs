@@ -94,7 +94,9 @@ await win.locator('.page-icon.picture').waitFor()
 // Another page, opened twice, so the dashboard has something to rank.
 await win.keyboard.press('Control+n')
 await win.locator('.page-title').fill('Second page')
-await win.waitForTimeout(1500)
+// Wait until the title is saved (it shows in the sidebar) before leaving.
+await win.locator('.tree-title', { hasText: 'Second page' }).waitFor({ timeout: 15000 })
+await win.waitForTimeout(500)
 await win.locator('.tree-title', { hasText: 'Lesson with pictures' }).click()
 await win.waitForTimeout(1500)
 await win.locator('.tree-title', { hasText: 'Second page' }).click()
