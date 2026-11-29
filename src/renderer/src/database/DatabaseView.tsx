@@ -322,7 +322,7 @@ export function DatabaseView({ databaseId, inline, onError, onExportPdfs, collap
           {view.type === 'gallery' && (
             <label className="prop-toggle">
               <input type="checkbox" checked={view.cardPreview !== false} onChange={() => void saveView({ ...view, cardPreview: view.cardPreview === false })} />
-              Show the page's first image on cards
+              Show page covers on cards
             </label>
           )}
         </Popover>
@@ -741,7 +741,7 @@ function ViewMenu({
     <Popover anchor={anchor} onClose={done} width={220}>
       <input className="cell-input" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && done()} />
       {(['table', 'gallery'] as const).map((type) => (
-        <button key={type} className="block-menu-item" onClick={() => (onSave({ ...view, type }), onClose())}>
+        <button key={type} className="block-menu-item" onClick={() => (onSave(type === view.type ? view : { ...view, type, cardPreview: type === 'gallery' }), onClose())}>
           Show as {type}
           {view.type === type && <span className="block-menu-check">✓</span>}
         </button>
