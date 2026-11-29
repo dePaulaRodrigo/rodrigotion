@@ -10,7 +10,7 @@
 // restarts, and applyPendingRestore (before the workspace opens) moves the
 // current data into backups/before-restore/<time>/ and the export into place.
 
-import { backup } from 'node:sqlite'
+import { backup, DatabaseSync } from 'node:sqlite'
 import {
   closeSync,
   existsSync,
@@ -27,7 +27,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
-import { unzipFileTo } from './unzip'
+import { listZip, unzipFileTo } from './unzip'
 import type { PropertyDef, PropertyValue } from '@shared/types'
 import type { Workspace } from './workspace'
 import { blocksToMarkdown, parseBlocks, type Names } from './claude/markdown'
@@ -98,10 +98,13 @@ export async function exportWorkspace(ws: Workspace, target: string): Promise<Ex
 
     // Pictures and audio are already compressed: stored as they are (faster).
     let fileCount = 0
+    const fileNames: string[] = []
     const filesDir = join(ws.dataDir, 'files')
     for (const full of walk(filesDir)) {
+      if (full.endsWith('.partial')) continue // a file still being written
       const rel = relative(filesDir, full).split(sep).join('/')
       add(`files/${rel}`, new Uint8Array(readFileSync(full)), false)
+      fileNames.push(`files/${rel}`)
       fileCount++
     }
 
@@ -113,6 +116,21 @@ export async function exportWorkspace(ws: Workspace, target: string): Promise<Ex
     if (!finished) throw new Error('The export did not finish.')
     closeSync(fd)
     fd = -1
+
+    // Check the finished file before handing it over: every part is listed in
+    // it, and the database inside opens, is undamaged and has every page.
+    const expected = ['README.txt', 'workspace.db', ...(existsSync(settings) ? ['settings.json'] : []), ...fileNames, ...pages.map((p) => p.path)]
+    const inZip = new Set(listZip(partial))
+    const missing = expected.filter((n) => !inZip.has(n))
+    if (missing.length) throw new Error(`The export is incomplete (${missing.length} missing, e.g. ${missing[0]}). Nothing was saved; try again.`)
+    const pagesInCopy = countPages(dbCopy)
+    unzipFileTo(partial, join(work, 'check'), (n) => n === 'workspace.db')
+    const check = checkDatabase(join(work, 'check', 'workspace.db'))
+    if (!check.ok) throw new Error(`The database in the export didn't pass its check (${check.problem}). Nothing was saved; try again.`)
+    if (check.pages !== pagesInCopy) throw new Error(`The export has ${check.pages} pages but the workspace has ${pagesInCopy}. Nothing was saved; try again.`)
+    const live = (ws.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE trashed_at IS NULL').get() as { n: number }).n
+    if (pages.length < live) throw new Error(`The readable copy has ${pages.length} of ${live} pages. Nothing was saved; try again.`)
+
     renameSync(partial, target)
     return { path: target, pages: pages.length, files: fileCount, bytes }
   } finally {
@@ -136,6 +154,9 @@ export function stageRestore(dataDir: string, zipPath: string): void {
     if (!existsSync(join(pending, 'workspace.db'))) {
       throw new Error("This file isn't a Rubicon export (it has no workspace.db inside).")
     }
+    // Nothing is replaced unless the database in the export is sound.
+    const check = checkDatabase(join(pending, 'workspace.db'))
+    if (!check.ok) throw new Error(`The database in this export is damaged (${check.problem}), so nothing was restored.`)
   } catch (err) {
     rmSync(pending, { recursive: true, force: true })
     throw err
@@ -182,12 +203,13 @@ interface Row {
   icon: string | null
   content: string | null
   database_id: string | null
+  is_template: number
 }
 
 /** Every page (not in the trash, not a template) as pages/<path>.md. */
 function readablePages(ws: Workspace): { path: string; text: string }[] {
   const rows = ws.db
-    .prepare('SELECT id, parent_id, title, icon, content, database_id FROM pages WHERE trashed_at IS NULL AND is_template = 0 ORDER BY position')
+    .prepare('SELECT id, parent_id, title, icon, content, database_id, is_template FROM pages WHERE trashed_at IS NULL ORDER BY position')
     .all() as unknown as Row[]
   const byId = new Map(rows.map((r) => [r.id, r]))
   const children = new Map<string | null, Row[]>()
@@ -207,14 +229,18 @@ function readablePages(ws: Workspace): { path: string; text: string }[] {
   }
 
   const out: { path: string; text: string }[] = []
-  const visit = (parent: string | null, folder: string): void => {
+  const done = new Set<string>()
+  const visit = (parent: string | null, folder: string, list?: Row[]): void => {
     const used = new Set<string>()
-    for (const r of children.get(parent) ?? []) {
-      let base = safeName(r.title || 'Untitled')
-      for (let n = 2; used.has(base.toLowerCase()); n++) base = `${safeName(r.title || 'Untitled')} (${n})`
+    for (const r of list ?? children.get(parent) ?? []) {
+      if (done.has(r.id)) continue
+      done.add(r.id)
+      const title = (r.title || 'Untitled') + (r.is_template ? ' (template)' : '')
+      let base = safeName(title)
+      for (let n = 2; used.has(base.toLowerCase()); n++) base = `${safeName(title)} (${n})`
       used.add(base.toLowerCase())
       const icon = r.icon ? iconText(r.icon) : ''
-      const lines = [`# ${icon ? icon + ' ' : ''}${r.title || 'Untitled'}`, '']
+      const lines = [`# ${icon ? icon + ' ' : ''}${title}`, '']
       if (r.database_id) {
         const props = rowProps(ws, r.database_id, r.id, names)
         if (props.length) lines.push(...props, '')
@@ -225,7 +251,37 @@ function readablePages(ws: Workspace): { path: string; text: string }[] {
     }
   }
   visit(null, '')
+  // Pages the tree walk can't reach (their chain of parents loops back on
+  // itself, which only damaged data could do) still go in, never left out.
+  const left = rows.filter((r) => !done.has(r.id))
+  if (left.length) visit(null, 'Pages without a place/', left)
   return out
+}
+
+/** How many pages a database file holds. */
+function countPages(file: string): number {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    return (db.prepare('SELECT COUNT(*) AS n FROM pages').get() as { n: number }).n
+  } finally {
+    db.close()
+  }
+}
+
+/** Opens a database file read-only and runs SQLite's own check on it. */
+export function checkDatabase(file: string): { ok: boolean; pages: number; problem: string } {
+  let db: DatabaseSync | null = null
+  try {
+    db = new DatabaseSync(file, { readOnly: true })
+    const result = (db.prepare('PRAGMA integrity_check').get() as { integrity_check: string }).integrity_check
+    if (result !== 'ok') return { ok: false, pages: 0, problem: result }
+    const pages = (db.prepare('SELECT COUNT(*) AS n FROM pages').get() as { n: number }).n
+    return { ok: true, pages, problem: '' }
+  } catch (err) {
+    return { ok: false, pages: 0, problem: err instanceof Error ? err.message : String(err) }
+  } finally {
+    db?.close()
+  }
 }
 
 function rowProps(ws: Workspace, databaseId: string, pageId: string, names: Names): string[] {

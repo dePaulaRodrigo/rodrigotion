@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync, zipSync, strToU8 } from 'fflate'
@@ -74,6 +74,29 @@ describe('whole-workspace export', () => {
     expect(applyPendingRestore(dir)).toBeNull()
   })
 
+  it('leaves no page out: templates, and pages whose place is broken, go in too', async () => {
+    const d = ws.createDatabase(null, false, 'Lessons')
+    ws.createTemplate(d.id)
+    const a = ws.createPage(null, 'Loop A')
+    const b = ws.createPage(a.id, 'Loop B')
+    // Damaged data: A and B are each other's parent, so no walk from the top reaches them.
+    ws.db.prepare('UPDATE pages SET parent_id = ? WHERE id = ?').run(b.id, a.id)
+    const target = join(out, 'backup.zip')
+    const result = await exportWorkspace(ws, target)
+    const names = Object.keys(unzipSync(readFileSync(target)))
+    expect(names.some((n) => n.endsWith('(template).md'))).toBe(true)
+    expect(names.some((n) => n.startsWith('pages/Pages without a place/') && n.includes('Loop'))).toBe(true)
+    const live = (ws.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE trashed_at IS NULL').get() as { n: number }).n
+    expect(result.pages).toBe(live)
+  })
+
+  it('refuses to restore an export whose database is damaged', () => {
+    const bad = join(out, 'damaged.zip')
+    writeFileSync(bad, zipSync({ 'workspace.db': strToU8('SQLite format 3\u0000 but not really a database') }))
+    expect(() => stageRestore(dir, bad)).toThrow(/damaged/)
+    expect(restorePending(dir)).toBe(false)
+  })
+
   it('refuses a zip that is not an export, and never writes outside the folder', () => {
     const bad = join(out, 'bad.zip')
     writeFileSync(bad, zipSync({ 'notes.txt': strToU8('hi') }))
@@ -82,8 +105,9 @@ describe('whole-workspace export', () => {
 
     const sneaky = join(out, 'sneaky.zip')
     writeFileSync(sneaky, zipSync({ 'workspace.db': strToU8('x'), 'files/../../evil.txt': strToU8('x') }))
-    stageRestore(dir, sneaky)
+    // Its database is fake, so it's refused too; either way nothing lands outside.
+    expect(() => stageRestore(dir, sneaky)).toThrow(/damaged/)
     expect(existsSync(join(dir, '..', 'evil.txt'))).toBe(false)
-    expect(readdirSync(join(dir, '.restore-pending'))).toEqual(['workspace.db'])
+    expect(existsSync(join(dir, '.restore-pending'))).toBe(false)
   })
 })

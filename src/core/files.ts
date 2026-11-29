@@ -3,7 +3,7 @@
 // image added twice is stored once, and history snapshots never copy files.
 
 import { createHash } from 'node:crypto'
-import { existsSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 
 export const FILE_SCHEME = 'rodrigotion-file'
@@ -43,8 +43,39 @@ export class FileStore {
       const tmp = `${path}.partial`
       writeFileSync(tmp, data)
       renameSync(tmp, path)
+    } else {
+      // Stored again (a re-upload, a re-import): mark it as just used, so the
+      // clean-up of unused files leaves it alone until its page is saved.
+      const t = new Date()
+      try {
+        utimesSync(path, t, t)
+      } catch {
+        /* read-only: harmless */
+      }
     }
     return { url: `${FILE_SCHEME}://file/${stored}`, name: originalName, bytes: data.byteLength, kind: kindOf(ext) }
+  }
+
+  /**
+   * Deletes stored files whose names aren't in `used`, if last changed before
+   * `olderThan` (a time). Returns how many went.
+   */
+  removeUnused(used: Set<string>, olderThan: number): number {
+    if (!existsSync(this.dir)) return 0
+    let removed = 0
+    for (const name of readdirSync(this.dir)) {
+      if (!STORED_NAME.test(name) || used.has(name)) continue
+      const path = join(this.dir, name)
+      try {
+        const st = statSync(path)
+        if (!st.isFile() || st.mtimeMs >= olderThan) continue
+        unlinkSync(path)
+        removed++
+      } catch {
+        /* gone already, or busy: try again next time */
+      }
+    }
+    return removed
   }
 
   /** Disk path for a stored name, or null if the name is invalid or missing. */

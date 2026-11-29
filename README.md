@@ -243,7 +243,8 @@ Installers are on the repository's **Releases** page.
 Rodrigotion/
   workspace.db     pages, databases, history, usage log
   files/           images and audio (from phase 2)
-  backups/         daily (14 kept) and weekly (13 kept) copies;
+  backups/         daily (14 kept) and weekly (13 kept) copies (pictures are
+                   shared with files/, not copied again, so they take no extra space);
                    before-restore/ holds what was there before a restore
   settings.json    options; missing ones fall back to defaults
   claude-connector.json  how Claude's helper finds the running app (private)

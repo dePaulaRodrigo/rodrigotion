@@ -385,7 +385,7 @@ export function App(): React.JSX.Element {
       : () => {
           setToast('Exporting the whole workspace…')
           void api.exportWorkspace().then(
-            (r) => setToast(r ? `Workspace exported: ${r.path} (${formatSize(r.bytes)})` : null),
+            (r) => setToast(r ? `Workspace exported and checked — ${r.pages.toLocaleString('en')} pages, ${r.files.toLocaleString('en')} files (${formatSize(r.bytes)}): ${r.path}` : null),
             (e) => showError(errorMessage(e))
           )
         },

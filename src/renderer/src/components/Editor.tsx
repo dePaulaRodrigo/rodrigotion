@@ -152,7 +152,12 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     timer.current = null
     if (!dirty.current) return Promise.resolve()
     dirty.current = false
-    return api.savePageContent(pageId, JSON.stringify(editor.document)).catch((e) => onError(errorMessage(e)))
+    return api.savePageContent(pageId, JSON.stringify(editor.document)).catch((e) => {
+      // Not saved (e.g. the disk is full): keep the changes marked unsaved so
+      // the next save, or leaving the page, tries again.
+      dirty.current = true
+      onError(`Not saved: ${errorMessage(e)}`)
+    })
   }
 
   useEffect(() => {

@@ -126,3 +126,15 @@ export function unzipFileTo(zipPath: string, dest: string, accept: (name: string
   }
   return written
 }
+
+/** The names of the files in a zip (from its table of contents). */
+export function listZip(zipPath: string): string[] {
+  const fd = openSync(zipPath, 'r')
+  try {
+    return entries(fd)
+      .map((e) => e.name)
+      .filter((n) => !n.endsWith('/'))
+  } finally {
+    closeSync(fd)
+  }
+}

@@ -390,14 +390,10 @@ export class PageStore {
     })
   }
 
-  /** Deletes trashed pages older than `trashDays`. Returns the IDs removed. */
-  purgeTrash(trashDays: number): string[] {
+  /** Pages trashed longer ago than `trashDays` (the ones trashed directly). */
+  expiredTrash(trashDays: number): string[] {
     const cutoff = this.now() - trashDays * DAY
-    const roots = this.db
-      .prepare('SELECT id FROM pages WHERE trash_root = id AND trashed_at < ?')
-      .all(cutoff) as { id: string }[]
-    for (const r of roots) this.deleteForever(r.id)
-    return roots.map((r) => r.id)
+    return (this.db.prepare('SELECT id FROM pages WHERE trash_root = id AND trashed_at < ?').all(cutoff) as { id: string }[]).map((r) => r.id)
   }
 
   count(): { live: number; trashed: number } {

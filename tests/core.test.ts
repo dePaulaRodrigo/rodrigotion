@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -134,7 +134,7 @@ describe('trash', () => {
     expect(ws.listTrash().map((t) => t.title)).toEqual(['B'])
   })
 
-  it('deletes forever and purges after 30 days', () => {
+  it('deletes forever and purges after 30 days', async () => {
     const a = ws.createPage(null, 'A')
     const b = ws.createPage(null, 'B')
     ws.trashPage(a.id)
@@ -143,9 +143,9 @@ describe('trash', () => {
     expect(ws.getPage(a.id)).toBeNull()
 
     clock += 29 * DAY
-    expect(ws.pages.purgeTrash(30)).toEqual([])
+    expect((await ws.maintenance()).purged).toEqual([])
     clock += 2 * DAY
-    expect(ws.pages.purgeTrash(30)).toEqual([b.id])
+    expect((await ws.maintenance()).purged).toEqual([b.id])
     expect(ws.getPage(b.id)).toBeNull()
   })
 
@@ -186,6 +186,61 @@ describe('usage log', () => {
   })
 })
 
+describe('cleaning up', () => {
+  const OLD = 3 * 24 * 60 * 60 * 1000
+  const age = (url: string, ms: number): void => {
+    const path = join(dir, 'files', url.split('/').pop()!)
+    const t = new Date(Date.now() - ms)
+    utimesSync(path, t, t)
+  }
+  const exists = (url: string): boolean => existsSync(join(dir, 'files', url.split('/').pop()!))
+  const image = (url: string): string => JSON.stringify([{ id: 'i', type: 'image', props: { url }, children: [] }])
+
+  it('deletes pictures nothing uses any more, keeping ones in pages, old versions, icons and fresh uploads', () => {
+    const inPage = ws.storeFile('a.png', new Uint8Array([1]))
+    const inHistoryOnly = ws.storeFile('b.png', new Uint8Array([2]))
+    const asIcon = ws.storeFile('c.png', new Uint8Array([3]))
+    const unused = ws.storeFile('d.png', new Uint8Array([4]))
+    const fresh = ws.storeFile('e.png', new Uint8Array([5]))
+    const p = ws.createPage(null, 'Lesson')
+    ws.savePageContent(p.id, image(inHistoryOnly.url))
+    ws.endEditingSession(p.id) // history now has the version with b.png
+    ws.savePageContent(p.id, image(inPage.url))
+    ws.endEditingSession(p.id)
+    ws.updatePage(p.id, { icon: asIcon.url })
+    for (const f of [inPage, inHistoryOnly, asIcon, unused]) age(f.url, OLD)
+    expect(ws.removeUnusedFiles()).toBe(1)
+    expect(exists(unused.url)).toBe(false)
+    for (const f of [inPage, inHistoryOnly, asIcon, fresh]) expect(exists(f.url)).toBe(true)
+  })
+
+  it('empty trash takes the pages\' pictures and their databases with them', () => {
+    const pic = ws.storeFile('a.png', new Uint8Array([1, 2]))
+    const host = ws.createPage(null, 'Host')
+    ws.savePageContent(host.id, image(pic.url))
+    const inline = ws.createDatabase(host.id, true, 'Inline')
+    ws.createRow(inline.id, { title: 'row' })
+    age(pic.url, OLD)
+    ws.trashPage(host.id)
+    expect(exists(pic.url)).toBe(true) // still in the trash: kept
+    expect(ws.removeUnusedFiles()).toBe(0)
+    ws.emptyTrash()
+    expect(exists(pic.url)).toBe(false)
+    expect((ws.db.prepare('SELECT COUNT(*) AS n FROM databases').get() as { n: number }).n).toBe(0)
+  })
+
+  it('the 30-day clean-up removes the history of pages inside the trashed one too', async () => {
+    const a = ws.createPage(null, 'A')
+    const b = ws.createPage(a.id, 'B')
+    ws.savePageContent(b.id, image('rodrigotion-file://file/' + 'f'.repeat(64) + '.png'))
+    ws.endEditingSession(b.id)
+    ws.trashPage(a.id)
+    clock += 31 * DAY
+    await ws.maintenance()
+    expect((ws.db.prepare('SELECT COUNT(*) AS n FROM page_history').get() as { n: number }).n).toBe(0)
+  })
+})
+
 describe('backups and settings', () => {
   it('makes one daily and one weekly backup, readable as a database', async () => {
     ws.createPage(null, 'Keep me')
@@ -198,6 +253,31 @@ describe('backups and settings', () => {
     copy.close()
     expect(row.title).toBe('Keep me')
     expect(existsSync(join(made[0].path, 'settings.json'))).toBe(true)
+  })
+
+  it('puts pictures in backups without copying them again (each takes space once)', async () => {
+    const pic = ws.storeFile('pic.png', new Uint8Array([9, 8, 7, 6]))
+    const name = pic.url.split('/').pop()!
+    const made = await ws.backups.runIfDue()
+    const inBackup = join(made[0].path, 'files', name)
+    expect([...readFileSync(inBackup)]).toEqual([9, 8, 7, 6])
+    // Same file on disk as the data folder's (a hard link), not a copy.
+    expect(statSync(inBackup).ino).toBe(statSync(join(dir, 'files', name)).ino)
+    expect(statSync(inBackup).nlink).toBeGreaterThanOrEqual(3)
+  })
+
+  it('turns picture copies in older backups into shared links', async () => {
+    const pic = ws.storeFile('pic.png', new Uint8Array([4, 4, 4]))
+    const name = pic.url.split('/').pop()!
+    const made = await ws.backups.runIfDue()
+    // An old-style backup: its own copy of the picture.
+    const inBackup = join(made[0].path, 'files', name)
+    rmSync(inBackup)
+    writeFileSync(inBackup, new Uint8Array([4, 4, 4]))
+    expect(statSync(inBackup).ino).not.toBe(statSync(join(dir, 'files', name)).ino)
+    expect(ws.backups.shareOldCopies()).toBe(1)
+    expect(statSync(inBackup).ino).toBe(statSync(join(dir, 'files', name)).ino)
+    expect([...readFileSync(inBackup)]).toEqual([4, 4, 4])
   })
 
   it('keeps only the newest 14 daily backups', async () => {

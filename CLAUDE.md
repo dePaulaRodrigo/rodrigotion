@@ -190,6 +190,19 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    "Inactive Students" (rows = student pages) + "Student Achievements". The
    workspace export dropped that chain and some students (e.g. Thiago
    Freitas, Marcio Eduardo); advised exporting "Work" (or "Students") alone.
+   v0.7.4 (code review): exportWorkspace checks its own zip before renaming
+   (listZip has every part; workspace.db inside passes integrity_check and
+   has the copy's page count; readable copy covers every live page —
+   templates included, unreachable ones under "Pages without a place/");
+   stageRestore refuses a damaged workspace.db (checkDatabase). Backups hard-
+   link stored files (Backups.copyFiles; link from an earlier backup or copy
+   on another drive) and shareOldCopies swaps pre-0.7.4 copies for links —
+   they were 27 full copies of files/. Workspace.removeUnusedFiles (files no
+   page/history/database names; 2-day grace by real mtime; store() touches
+   re-stored files) runs in maintenance and emptyTrash. deleteForever drops
+   orphan database rows; the 30-day purge goes through deleteForever (sub-
+   pages' history was left behind). Editor keeps changes dirty when a save
+   fails; browser tab saves use fetch keepalive under 60 KB.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

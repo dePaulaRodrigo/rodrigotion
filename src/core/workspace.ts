@@ -51,6 +51,10 @@ export interface WorkspaceOptions {
   now?: () => number
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A stored file's name as it appears in pages: 64 hex characters and an extension. */
+const STORED_FILE = /[a-f0-9]{64}\.[a-z0-9]{1,8}/g
+
 export class Workspace {
   readonly db: DatabaseSync
   readonly pages: PageStore
@@ -100,10 +104,12 @@ export class Workspace {
 
   /** Clean-up that runs at start-up and every few hours. */
   async maintenance(): Promise<{ purged: string[]; compacted: number; backups: BackupInfo[] }> {
-    const purged = this.pages.purgeTrash(this.settings.trash.days)
-    for (const id of purged) this.history.deletePage(id)
+    // Same path as "Delete forever": the sub-pages' history goes too.
+    const purged = this.pages.expiredTrash(this.settings.trash.days)
+    for (const id of purged) this.deleteForever(id)
     this.history.purge(this.settings.history.days)
     const compacted = this.events.compact(this.settings.stats.rawEventDays)
+    this.removeUnusedFiles()
     const backups = await this.backups.runIfDue()
     for (const b of backups) this.events.log('backup', null, { kind: b.kind, name: b.name })
     return { purged, compacted, backups }
@@ -206,7 +212,32 @@ export class Workspace {
     const ids = (this.db.prepare('SELECT id FROM pages WHERE trash_root = ?').all(id) as { id: string }[]).map((r) => r.id)
     const count = this.pages.deleteForever(id)
     for (const pid of ids) this.history.deletePage(pid)
+    // A database whose page is gone (deleted with it) has nothing left to show.
+    this.db.prepare('DELETE FROM databases WHERE page_id NOT IN (SELECT id FROM pages)').run()
     this.events.log('page_delete', id, { count })
+  }
+
+  /**
+   * Deletes stored files (pictures, audio) that no page, page history or
+   * trashed page uses any more. Files younger than `graceMs` stay: an upload
+   * or an import stores its files a moment before the page that uses them is
+   * saved. Backups keep their own links to the files, so they stay complete.
+   * Returns how many files were removed.
+   */
+  removeUnusedFiles(graceMs = 2 * DAY_MS): number {
+    const used = new Set<string>()
+    const collect = (sql: string): void => {
+      for (const row of this.db.prepare(sql).iterate() as Iterable<Record<string, string | null>>) {
+        for (const value of Object.values(row)) if (value) for (const m of value.matchAll(STORED_FILE)) used.add(m[0])
+      }
+    }
+    collect('SELECT content, icon, cover, props FROM pages')
+    collect('SELECT content, icon, props FROM page_history')
+    collect('SELECT properties, views FROM databases')
+    // File dates are real time (not the workspace clock tests can move).
+    const removed = this.files.removeUnused(used, Date.now() - graceMs)
+    if (removed > 0) this.events.log('files_cleanup', null, { removed })
+    return removed
   }
 
   /** Deletes everything in the trash for good. Returns how many pages went. */
@@ -218,6 +249,8 @@ export class Workspace {
       this.deleteForever(id)
     }
     this.events.log('trash_empty', null, { pages: count })
+    // "Forever" includes their pictures (ones no other page uses).
+    this.removeUnusedFiles()
     return count
   }
 

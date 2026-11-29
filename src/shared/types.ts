@@ -126,6 +126,7 @@ export type EventType =
   | 'backup'
   | 'workspace_export'
   | 'trash_empty'
+  | 'files_cleanup'
   | 'history_nav'
   | 'workspace_restore'
   | 'settings_change'

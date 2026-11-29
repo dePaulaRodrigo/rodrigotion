@@ -24,10 +24,14 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
   const tabFiles = `${location.origin}/files/`
   let res: Response
   try {
+    const body = encodeWire(args).split(tabFiles).join(APP_FILES)
     res = await fetch(`/api/${method}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Rodrigotion': '1', 'X-Rodrigotion-Client': clientId },
-      body: encodeWire(args).split(tabFiles).join(APP_FILES)
+      body,
+      // Lets a save started as the tab closes still arrive (browsers allow
+      // this for requests under 64 KB).
+      keepalive: body.length < 60_000
     })
   } catch {
     throw new Error('Rubicon is closed. Open the app, then reload this tab.')
