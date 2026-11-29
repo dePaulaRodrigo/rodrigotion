@@ -35,6 +35,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
+          # Only needed until the release job copies them to the release page;
+          # GitHub's storage for these is small (the default keeps them 90 days).
+          retention-days: 1
           path: |
             dist/*.deb
             dist/*.AppImage
