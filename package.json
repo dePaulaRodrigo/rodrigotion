@@ -20,7 +20,8 @@
     "smoke:notion": "node scripts/smoke-notion.mjs",
     "smoke:browser": "node scripts/smoke-browser.mjs",
     "smoke:drag": "node scripts/smoke-drag.mjs",
-    "smoke:pictures": "node scripts/smoke-pictures.mjs"
+    "smoke:pictures": "node scripts/smoke-pictures.mjs",
+    "smoke:export": "node scripts/smoke-export.mjs"
   },
   "devDependencies": {
     "@blocknote/core": "^0.57.0",

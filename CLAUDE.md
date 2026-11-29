@@ -32,7 +32,7 @@ language, one idea at a time, and don't ask him to run commands unless needed.
   `xvfb-run -a npm run smoke`, `smoke:db`, `smoke:claude`, `smoke:notion`
   `smoke:browser` (needs Chrome; APP_EXECUTABLE=… tests a packaged app) and
   `smoke:drag` (block moves, columns, cropping; pictures in scripts/fixtures),
-  `smoke:pictures` (picture icons, covers, usage dashboard).
+  `smoke:pictures` (picture icons, covers, usage dashboard), `smoke:export`.
 - Anything Claude can do goes through ClaudeConnector, which checks access;
   never add a connector path that writes without requireWrite.
 - Dev runs use `~/Rodrigotion-dev`; never point tests at `~/Rodrigotion`.
@@ -148,6 +148,15 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    Logo: build/icon.svg (stroke R clipped to cap height, 20px left of centre
    for optical balance) → icon.png/.ico; renderer/AppLogo.tsx is the same R
    in theme colours for the sidebar.
+   Also v0.7.0: core/exporter.ts — exportWorkspace (fflate streaming Zip:
+   README.txt, workspace.db via sqlite backup, settings.json, files/ stored,
+   pages/ readable Markdown tree incl. row properties; no ZIP64, so >3.8 GB of
+   files is refused); stageRestore (only workspace.db/settings.json/files/*,
+   zip-slip safe → <data>/.restore-pending) + applyPendingRestore (main, before
+   Workspace.open; old data → backups/before-restore/<time>/). Workspace menu:
+   "Export the whole workspace…" / "Restore from an export…" (not in browser
+   tabs). Env for tests: RODRIGOTION_EXPORT_FILE, RODRIGOTION_RESTORE_FILE,
+   RODRIGOTION_NO_RELAUNCH. Tests: tests/exporter.test.ts, smoke:export.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

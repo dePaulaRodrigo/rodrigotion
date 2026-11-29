@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
-import { Globe, Table2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Globe, Table2 } from 'lucide-react'
 import { AppLogo } from '../AppLogo'
 import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Trash2, Pin, PinOff } from '../icons'
 
@@ -26,6 +26,9 @@ export interface SidebarActions {
   createDatabase: (parentId: string | null) => void
   openDataFolder: () => void
   backupNow: () => void
+  /** Null in a browser tab (needs the app's file dialogs). */
+  exportWorkspace: (() => void) | null
+  restoreWorkspace: (() => void) | null
   hide: () => void
   /** Opens Rubicon in a browser tab; null when already in one. */
   openInBrowser: (() => void) | null
@@ -85,6 +88,12 @@ export function Sidebar(props: Props): React.JSX.Element {
           ? [{ label: 'Open in browser', icon: <Globe {...LI} />, onClick: actions.openInBrowser } satisfies MenuItem]
           : []),
         { label: 'Back up now', icon: <Download {...LI} />, onClick: actions.backupNow },
+        ...(actions.exportWorkspace && actions.restoreWorkspace
+          ? ([
+              { label: 'Export the whole workspace…', icon: <Archive {...LI} />, onClick: actions.exportWorkspace },
+              { label: 'Restore from an export…', icon: <ArchiveRestore {...LI} />, onClick: actions.restoreWorkspace }
+            ] satisfies MenuItem[])
+          : []),
         { label: 'Open data folder', icon: <FolderOpen {...LI} />, onClick: actions.openDataFolder },
         'divider',
         { label: 'Hide sidebar', icon: <ChevronsLeft {...LI} />, hint: 'Ctrl+\\', onClick: actions.hide }

@@ -11,6 +11,7 @@ import { API_METHODS, type ApiMethod, type RodrigotionApi } from '@shared/api'
 import { Workspace } from '@core/workspace'
 import { FILE_SCHEME } from '@core/files'
 import { IMPORTABLE } from '@core/importer'
+import { applyPendingRestore, exportWorkspace, stageRestore } from '@core/exporter'
 import { Connector } from './connector'
 import { WebServer } from './webServer'
 import { ZOOM_STEPS, type BrowserAccess, type Page } from '@shared/types'
@@ -84,6 +85,55 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
   },
   listBackups: () => ws().backups.list(),
   backupNow: () => ws().backups.manual(),
+  exportWorkspace: async () => {
+    if (!mainWindow) return null
+    const day = new Date().toISOString().slice(0, 10)
+    // Tests give the file in RODRIGOTION_EXPORT_FILE instead of using the dialog.
+    const testFile = process.env.RODRIGOTION_EXPORT_FILE
+    const result = testFile
+      ? { canceled: false, filePath: testFile }
+      : await dialog.showSaveDialog(mainWindow, {
+          title: 'Export the whole workspace',
+          defaultPath: join(app.getPath('documents'), `Rubicon backup ${day}.zip`),
+          filters: [{ name: 'Zip file', extensions: ['zip'] }]
+        })
+    if (result.canceled || !result.filePath) return null
+    const target = result.filePath.toLowerCase().endsWith('.zip') ? result.filePath : `${result.filePath}.zip`
+    const done = await exportWorkspace(ws(), target)
+    ws().logEvent('workspace_export', null, { pages: done.pages, files: done.files, bytes: done.bytes })
+    return done
+  },
+  restoreWorkspace: async () => {
+    if (!mainWindow) return false
+    const testFile = process.env.RODRIGOTION_RESTORE_FILE
+    const picked = testFile
+      ? { canceled: false, filePaths: [testFile] }
+      : await dialog.showOpenDialog(mainWindow, {
+          title: 'Restore from an export',
+          properties: ['openFile'],
+          filters: [{ name: 'Rubicon export', extensions: ['zip'] }]
+        })
+    if (picked.canceled || !picked.filePaths[0]) return false
+    if (!testFile) {
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        buttons: ['Restore and restart', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Restore from an export',
+        message: `Replace everything in Rubicon with ${basename(picked.filePaths[0])}?`,
+        detail: 'Rubicon restarts to do it. What is in it now is kept in the data folder, under backups/before-restore, so this can be undone.'
+      })
+      if (answer.response !== 0) return false
+    }
+    stageRestore(ws().dataDir, picked.filePaths[0])
+    // Restart after this answer reaches the window; the swap happens on start.
+    setTimeout(() => {
+      if (!process.env.RODRIGOTION_NO_RELAUNCH) app.relaunch()
+      app.quit()
+    }, 200)
+    return true
+  },
   openDataFolder: async () => {
     await shell.openPath(ws().dataDir)
   },
@@ -427,8 +477,12 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    let restoredFrom: string | null = null
     try {
+      // A restore chosen before the restart goes in before anything opens.
+      restoredFrom = applyPendingRestore(dataDir())
       workspace = Workspace.open(dataDir())
+      if (restoredFrom) workspace.logEvent('workspace_restore', null, { keptIn: restoredFrom })
     } catch (err) {
       dialog.showErrorBox(
         'Rubicon could not open its data folder',

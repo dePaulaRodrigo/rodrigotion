@@ -72,6 +72,12 @@ function makeApi(): RodrigotionApi {
       )
       return api.importFiles(read)
     },
+    exportWorkspace: async () => {
+      throw new Error('Exporting the whole workspace works in the app window.')
+    },
+    restoreWorkspace: async () => {
+      throw new Error('Restoring works in the app window.')
+    },
     // The browser's print dialog, laid out by the same print styles. Its
     // "Save as PDF" choice makes the file.
     exportPdf: async (pageId, variant, folder) => {

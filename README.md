@@ -243,14 +243,21 @@ Installers are on the repository's **Releases** page.
 Rodrigotion/
   workspace.db     pages, databases, history, usage log
   files/           images and audio (from phase 2)
-  backups/         daily (14 kept) and weekly (13 kept) copies
+  backups/         daily (14 kept) and weekly (13 kept) copies;
+                   before-restore/ holds what was there before a restore
   settings.json    options; missing ones fall back to defaults
   claude-connector.json  how Claude's helper finds the running app (private)
   claude-bridge.cjs      the helper Claude desktop starts
 ```
 
-To restore a backup, close the app and copy the backup folder's contents over
-the data folder. The workspace menu (click "Rubicon" at the top of the
+**Export the whole workspace…** (same menu) saves everything as one .zip
+wherever you like (a pendrive, Google Drive): the database, pictures and audio,
+settings, and a readable Markdown copy of every page in `pages/`.
+**Restore from an export…** brings one back: Rubicon restarts with it, and what
+was there before is kept in `backups/before-restore/`. Exports stop at 4 GB.
+
+To restore an automatic backup, close the app and copy the backup folder's
+contents over the data folder. The workspace menu (click "Rubicon" at the top of the
 sidebar) has "Back up now" and "Open data folder".
 
 ## Keyboard shortcuts

@@ -124,6 +124,8 @@ export type EventType =
   | 'page_delete'
   | 'quick_find'
   | 'backup'
+  | 'workspace_export'
+  | 'workspace_restore'
   | 'settings_change'
   | 'database_create'
   | 'database_edit'

@@ -350,6 +350,22 @@ export function App(): React.JSX.Element {
         (b) => setToast(`Backup saved: ${b.name}`),
         (e) => showError(errorMessage(e))
       ),
+    exportWorkspace: IN_BROWSER
+      ? null
+      : () => {
+          setToast('Exporting the whole workspace…')
+          void api.exportWorkspace().then(
+            (r) => setToast(r ? `Workspace exported: ${r.path} (${formatSize(r.bytes)})` : null),
+            (e) => showError(errorMessage(e))
+          )
+        },
+    restoreWorkspace: IN_BROWSER
+      ? null
+      : () =>
+          void api.restoreWorkspace().then(
+            (started) => started && setToast('Restoring… Rubicon will restart.'),
+            (e) => showError(errorMessage(e))
+          ),
     hide: toggleSidebar,
     openInBrowser: IN_BROWSER
       ? null
@@ -611,4 +627,10 @@ export function App(): React.JSX.Element {
       {toast && <div className="toast">{toast}</div>}
     </div>
   )
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+  if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }

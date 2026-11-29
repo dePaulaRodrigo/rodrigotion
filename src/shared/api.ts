@@ -81,6 +81,14 @@ export interface RodrigotionApi {
   setAppearance(patch: Partial<Appearance>): Promise<Settings>
   listBackups(): Promise<BackupInfo[]>
   backupNow(): Promise<BackupInfo>
+  /** Asks where to save, then writes the whole workspace as one .zip. Null if cancelled. */
+  exportWorkspace(): Promise<{ path: string; pages: number; files: number; bytes: number } | null>
+  /**
+   * Asks for an export .zip and, after confirming, restores it: the app
+   * restarts with it (what was there is kept in backups/before-restore).
+   * False if cancelled.
+   */
+  restoreWorkspace(): Promise<boolean>
   openDataFolder(): Promise<void>
   /**
    * Prints the window (laid out by the print styles) to a PDF and asks where to
@@ -172,6 +180,8 @@ export const API_METHODS = [
   'setAppearance',
   'listBackups',
   'backupNow',
+  'exportWorkspace',
+  'restoreWorkspace',
   'openDataFolder',
   'exportPdf',
   'pickFolder',
