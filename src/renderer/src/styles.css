@@ -707,6 +707,16 @@ textarea {
   border-color: var(--danger);
 }
 
+.toast-action {
+  margin-left: 12px;
+  background: none;
+  border: none;
+  color: #7ab8ff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
 .toast {
   position: fixed;
   bottom: 20px;
@@ -1764,7 +1774,12 @@ body.block-dragging .prosemirror-dropcursor-block-horizontal {
 
 /* ---- rounded corners, as in Notion --------------------------------------- */
 
-/* Coloured blocks (the gray-background style in the lessons). */
+/* Coloured blocks (the gray-background style in the lessons). BlockNote paints
+   the colour on the block's box too (.bn-block, which also holds any nested
+   blocks): round both, or the box's square corners show. */
+.editor-wrap .bn-block[data-background-color]:not([data-background-color='default']) {
+  border-radius: 4px;
+}
 .editor-wrap .bn-block-content[data-background-color]:not([data-background-color='default']) {
   border-radius: 4px;
   padding-inline: 2px;
@@ -2854,5 +2869,62 @@ body.col-resizing {
   }
 }
 .ghost-button.danger {
+  color: #e03e3e;
+}
+
+/* A database block clicked into stays "selected" as a whole block; BlockNote's
+   blue selected-block tint then sat on the table for good. Notion shows none. */
+.editor-wrap .bn-block-content[data-content-type='database'].ProseMirror-selectednode > *::after,
+.editor-wrap .ProseMirror-selectednode > .bn-block-content[data-content-type='database'] > *::after {
+  display: none;
+}
+
+/* Back / forward, left of the breadcrumbs. */
+.nav-buttons {
+  display: flex;
+  gap: 2px;
+  margin-right: 6px;
+  flex: none;
+}
+.nav-buttons .topbar-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: none;
+}
+
+/* Pages picked with Ctrl/Shift-click in the sidebar, and the bar for them. */
+.tree-row.selected {
+  background: rgba(35, 131, 226, 0.14);
+}
+.tree-row.selected:hover {
+  background: rgba(35, 131, 226, 0.2);
+}
+.sidebar-selection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--hover);
+  font-size: 13px;
+}
+.sidebar-selection .count {
+  flex: 1;
+  color: var(--text-soft);
+}
+.sidebar-selection button {
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.sidebar-selection button:hover {
+  background: var(--hover-strong, rgba(0, 0, 0, 0.08));
+}
+.sidebar-selection button.danger {
   color: #e03e3e;
 }

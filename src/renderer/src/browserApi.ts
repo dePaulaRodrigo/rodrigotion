@@ -66,10 +66,9 @@ function makeApi(): RodrigotionApi {
     pickImportFolder: async (): Promise<ImportedDoc[]> => {
       const files = await pickFiles('', true)
       if (files.length === 0) return []
-      // Paths inside the chosen folder, without the folder's own name (as in a zip).
-      const read = await Promise.all(
-        files.map(async (f) => ({ name: f.webkitRelativePath.split('/').slice(1).join('/') || f.name, data: new Uint8Array(await f.arrayBuffer()) }))
-      )
+      // Paths starting with the chosen folder's name, as in the app window: the
+      // import lands in one page named after the folder.
+      const read = await Promise.all(files.map(async (f) => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) })))
       return api.importFiles(read)
     },
     exportWorkspace: async () => {

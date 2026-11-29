@@ -62,11 +62,16 @@ export function App(): React.JSX.Element {
   useTimeOnPage(page?.id ?? null)
 
   const showError = useCallback((message: string) => setToast(message), [])
+  /** A button shown in the current message (e.g. Undo); goes with it. */
+  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null)
   useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast(null), 4000)
+    if (!toast) {
+      setToastAction(null)
+      return
+    }
+    const t = setTimeout(() => setToast(null), toastAction ? 10000 : 4000)
     return () => clearTimeout(t)
-  }, [toast])
+  }, [toast, toastAction])
 
   const refresh = useCallback(async () => {
     try {
@@ -296,6 +301,30 @@ export function App(): React.JSX.Element {
     [attempt, currentId, flushTitles, pages]
   )
 
+  /** Several pages to the trash at once (sidebar selection), with Undo. */
+  const trashMany = useCallback(
+    (ids: string[]) =>
+      attempt(async () => {
+        flushTitles()
+        // A page inside another selected page goes with it.
+        const chosen = new Set(ids)
+        const tops = ids.filter((id) => !ancestry(pages, id).slice(0, -1).some((a) => chosen.has(a.id)))
+        for (const id of tops) await api.trashPage(id)
+        if (currentId && ancestry(pages, currentId).some((p) => chosen.has(p.id))) setCurrentId(null)
+        const n = ids.length
+        setToast(`Moved ${n} page${n === 1 ? '' : 's'} to the trash`)
+        setToastAction({
+          label: 'Undo',
+          run: () =>
+            void attempt(async () => {
+              for (const id of tops) await api.restorePage(id)
+              setToast(`Brought back ${n} page${n === 1 ? '' : 's'}`)
+            })
+        })
+      }),
+    [attempt, currentId, flushTitles, pages]
+  )
+
   const importPages = useCallback(
     async (parentId: string | null, from: 'files' | 'folder' = 'files') => {
       try {
@@ -329,6 +358,7 @@ export function App(): React.JSX.Element {
       flushTitles()
     },
     trash: (id) => void trash(id),
+    trashMany: (ids) => void trashMany(ids),
     moveTo: (id) => setMovingId(id),
     favorite: (id, fav) => void attempt(() => api.setFavorite(id, fav)),
     quickFind: () => {
@@ -383,12 +413,84 @@ export function App(): React.JSX.Element {
     document.title = t ? `${t} — Rubicon` : 'Rubicon'
   }, [page?.title])
 
+  // ---- back and forward, as in a browser -----------------------------------
+  // Every page change adds the page left behind to "back", except moves made
+  // by these buttons themselves.
+  const nav = useRef<{ back: string[]; forward: string[]; last: string | null; moving: boolean }>({
+    back: [],
+    forward: [],
+    last: currentId,
+    moving: false
+  })
+  const [canNav, setCanNav] = useState({ back: false, forward: false })
+  useEffect(() => {
+    const n = nav.current
+    if (currentId === n.last) return
+    if (!n.moving && n.last) {
+      n.back.push(n.last)
+      if (n.back.length > 200) n.back.shift()
+      n.forward = []
+    }
+    n.moving = false
+    n.last = currentId
+    setCanNav({ back: n.back.length > 0, forward: n.forward.length > 0 })
+  }, [currentId])
+  const goNav = useCallback(
+    (dir: 'back' | 'forward') => {
+      const n = nav.current
+      const from = dir === 'back' ? n.back : n.forward
+      const to = dir === 'back' ? n.forward : n.back
+      void (async () => {
+        // Skip the page being shown, and pages deleted or in the trash since.
+        let id = from.pop()
+        while (id) {
+          if (id !== n.last) {
+            const p = await api.getPage(id).catch(() => null)
+            if (p && p.trashedAt === null) break
+          }
+          id = from.pop()
+        }
+        if (!id) {
+          setCanNav({ back: n.back.length > 0, forward: n.forward.length > 0 })
+          return
+        }
+        if (n.last) to.push(n.last)
+        n.moving = true
+        open(id)
+        void api.logEvent('history_nav', id, { dir })
+      })()
+    },
+    [open]
+  )
+  useEffect(() => {
+    // The mouse's side buttons (back = 3, forward = 4).
+    const onMouse = (e: MouseEvent): void => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault()
+        goNav(e.button === 3 ? 'back' : 'forward')
+      }
+    }
+    window.addEventListener('mouseup', onMouse)
+    return () => window.removeEventListener('mouseup', onMouse)
+  }, [goNav])
+
   // ---- keyboard shortcuts -------------------------------------------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'F5') {
         e.preventDefault()
         togglePresent()
+        return
+      }
+      // Back / forward: Alt+← / Alt+→ (as in browsers), Ctrl+[ / Ctrl+] (as in Notion).
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault()
+        goNav(e.key === 'ArrowLeft' ? 'back' : 'forward')
+        return
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === '[' || e.key === ']')) {
+        e.preventDefault()
+        goNav(e.key === '[' ? 'back' : 'forward')
         return
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
@@ -418,7 +520,7 @@ export function App(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [create, toggleSidebar, togglePresent])
+  }, [create, toggleSidebar, togglePresent, goNav])
 
   // Editor blocks (page links, "/page") read pages and open/create them through the bridge.
   useEffect(() => bridge.update({ pages, currentPageId: currentId }), [pages, currentId])
@@ -525,6 +627,9 @@ export function App(): React.JSX.Element {
           favorite={current?.favorite ?? false}
           sidebarHidden={sidebarHidden}
           onShowSidebar={toggleSidebar}
+          canBack={canNav.back}
+          canForward={canNav.forward}
+          onNav={goNav}
           onOpen={open}
           onTitle={setTitle}
           onIcon={(id, icon) =>
@@ -624,7 +729,23 @@ export function App(): React.JSX.Element {
           onOpenUsage={() => setPanel('usage')}
         />
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && (
+        <div className="toast">
+          {toast}
+          {toastAction && (
+            <button
+              className="toast-action"
+              onClick={() => {
+                const run = toastAction.run
+                setToast(null)
+                run()
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

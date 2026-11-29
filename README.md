@@ -269,6 +269,8 @@ sidebar) has "Back up now" and "Open data folder".
 | Ctrl+\    | Show or hide sidebar |
 | Ctrl+,    | Settings             |
 | F5        | Presentation mode    |
+| Alt+← / Alt+→ (or Ctrl+[ / Ctrl+], or the mouse's side buttons) | Back / forward through the pages visited |
+| Ctrl-click / Shift-click in the sidebar | Select several pages (Delete moves them to the trash, with Undo) |
 | Ctrl+.    | Same box, at the cursor |
 | Right-click in text, or click on selected text | Formatting, turn into, colours |
 

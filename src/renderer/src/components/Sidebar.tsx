@@ -1,10 +1,10 @@
 // The left sidebar: workspace menu, quick find, pinned pages, the page tree and trash.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
-import { Archive, ArchiveRestore, Globe, Table2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Globe, Table2, X } from 'lucide-react'
 import { AppLogo } from '../AppLogo'
 import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Trash2, Pin, PinOff } from '../icons'
 
@@ -16,6 +16,8 @@ export interface SidebarActions {
   move: (id: string, parentId: string | null, beforeId: string | null) => void
   rename: (id: string, title: string) => void
   trash: (id: string) => void
+  /** Several pages to the trash (the sidebar selection). */
+  trashMany: (ids: string[]) => void
   /** Opens the "Move to…" picker for a page. */
   moveTo: (id: string) => void
   favorite: (id: string, favorite: boolean) => void
@@ -54,8 +56,80 @@ export function Sidebar(props: Props): React.JSX.Element {
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; zone: Zone } | null>(null)
   const favorites = pages.filter((p) => p.favorite)
+  // Ctrl-click picks pages one by one, Shift-click a range of the rows shown.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const visibleOrder = (): string[] => {
+    const out: string[] = []
+    const walk = (parent: string | null): void => {
+      for (const p of tree.get(parent) ?? []) {
+        out.push(p.id)
+        if (props.expanded.has(p.id)) walk(p.id)
+      }
+    }
+    walk(null)
+    return out
+  }
+  const rowClick = (e: React.MouseEvent, id: string): void => {
+    if (e.ctrlKey || e.metaKey) {
+      setSelected((prev) => {
+        const next = new Set(prev)
+        // Starting a selection includes the page that is open, as in Notion.
+        if (next.size === 0 && props.currentId && props.currentId !== id) next.add(props.currentId)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+      setAnchor(id)
+      return
+    }
+    if (e.shiftKey) {
+      const order = visibleOrder()
+      const from = order.indexOf(anchor ?? props.currentId ?? id)
+      const to = order.indexOf(id)
+      if (from >= 0 && to >= 0) setSelected(new Set(order.slice(Math.min(from, to), Math.max(from, to) + 1)))
+      return
+    }
+    setSelected(new Set())
+    setAnchor(id)
+    actions.open(id)
+  }
+  const clearSelection = (): void => setSelected(new Set())
+  const trashSelected = (): void => {
+    const ids = [...selected].filter((id) => pages.some((p) => p.id === id))
+    clearSelection()
+    if (ids.length) actions.trashMany(ids)
+  }
+  // Delete / Backspace trashes the selection; Escape clears it.
+  const latestTrash = useRef(trashSelected)
+  latestTrash.current = trashSelected
+  useEffect(() => {
+    if (selected.size === 0) return
+    const onKey = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (e.key === 'Escape') setSelected(new Set())
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        latestTrash.current()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected])
 
   const pageMenu = (page: PageSummary, x: number, y: number): void => {
+    if (selected.size > 1 && selected.has(page.id)) {
+      setMenu({
+        x,
+        y,
+        items: [
+          { label: `Move ${selected.size} pages to trash`, icon: <Trash2 {...LI} />, danger: true, onClick: trashSelected },
+          { label: 'Clear selection', icon: <X {...LI} />, onClick: clearSelection }
+        ]
+      })
+      return
+    }
     setMenu({
       x,
       y,
@@ -124,6 +198,7 @@ export function Sidebar(props: Props): React.JSX.Element {
           className={[
             'tree-row',
             props.currentId === page.id ? 'active' : '',
+            !inFavorites && selected.has(page.id) ? 'selected' : '',
             dropHere ? `drop-${dropHere}` : '',
             dragId === page.id ? 'dragging' : ''
           ].join(' ')}
@@ -152,7 +227,7 @@ export function Sidebar(props: Props): React.JSX.Element {
             setDrop(null)
             setDragId(null)
           }}
-          onClick={() => actions.open(page.id)}
+          onClick={(e) => (inFavorites ? actions.open(page.id) : rowClick(e, page.id))}
           onContextMenu={(e) => {
             e.preventDefault()
             pageMenu(page, e.clientX, e.clientY)
@@ -278,6 +353,17 @@ export function Sidebar(props: Props): React.JSX.Element {
         <span className="sidebar-hint">MD · HTML · CSV · PDF · ZIP</span>
       </button>
 
+      {selected.size > 0 && (
+        <div className="sidebar-selection">
+          <span className="count">{selected.size} selected</span>
+          <button className="danger" onClick={trashSelected} title="Move the selected pages to the trash (Delete)">
+            Move to trash
+          </button>
+          <button onClick={clearSelection} title="Clear the selection (Esc)">
+            Clear
+          </button>
+        </div>
+      )}
       <div className="sidebar-scroll">
         {favorites.length > 0 && (
           <section>

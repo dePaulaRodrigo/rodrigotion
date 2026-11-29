@@ -200,7 +200,8 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
       : await dialog.showOpenDialog(mainWindow, { title: 'Import a folder (an unzipped Notion export)', properties: ['openDirectory'] })
     if (result.canceled || !result.filePaths[0]) return []
     const root = result.filePaths[0]
-    // Every file in the folder, named by its path inside it (as in a zip).
+    // Every file in the folder, named by its path starting with the folder's own
+    // name: the import then lands in one page named after the folder.
     const files: { path: string; data: Uint8Array }[] = []
     const walk = (dir: string, rel: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -211,7 +212,7 @@ const handlers: { [K in ApiMethod]: (...args: Parameters<RodrigotionApi[K]>) => 
         else if (entry.isFile()) files.push({ path, data: new Uint8Array(readFileSync(full)) })
       }
     }
-    walk(root, '')
+    walk(root, basename(root))
     return ws().prepareImport(files)
   },
   importFiles: (files) => {

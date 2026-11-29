@@ -92,7 +92,8 @@ await app.close()
 // its own; an unnamed database's CSV is "Untitled Database" but its folder "Untitled";
 // two classes share a title; the icon is a photo; a page links to another.
 const { mkdirSync } = await import('node:fs')
-const folder = join(dataDir, 'html-export')
+// Named the way Notion names an unzipped export.
+const folder = join(dataDir, 'Export-4fec7b7f-87e8-4c49-9e02-5ac6d7576c50')
 const page = (title, body, header = '') =>
   `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title><style>body{margin:0} /* Notion's styles */</style></head><body><article class="page sans"><header>${header}<h1 class="page-title">${title}</h1><table class="properties"><tbody></tbody></table></header><div class="page-body">${body}</div></article></body></html>`
 const dated = (title, iso, body) =>
@@ -150,8 +151,10 @@ const h = await win2.evaluate(async () => {
   }
   return { tree: tree.map((p) => ({ id: p.id, title: p.title, parentId: p.parentId, databaseId: p.databaseId })), ana: { id: ana.id, icon: anaPage.icon, blocks: JSON.parse(anaPage.content) }, dbs }
 })
-const top = h.tree.filter((p) => !p.parentId && !p.databaseId).map((p) => p.title)
-if (top.join() !== 'Ana Aluna') fail(`HTML: top-level pages ${top}`)
+// The whole folder lands in one "Notion import" page.
+const top = h.tree.filter((p) => !p.parentId && !p.databaseId)
+if (top.map((p) => p.title).join() !== 'Notion import') fail(`HTML: top-level pages ${top.map((p) => p.title)}`)
+if (h.tree.find((p) => p.id === h.ana.id).parentId !== top[0].id) fail('HTML: Ana is not inside "Notion import"')
 if (!h.ana.icon?.startsWith('rodrigotion-file://')) fail(`HTML: icon ${h.ana.icon}`)
 const anaTypes = h.ana.blocks.map((b) => b.type).join(',')
 if (anaTypes !== 'database,heading,pageLink,heading,database,paragraph' && anaTypes !== 'database,heading,pageLink,heading,database') fail(`HTML: Ana's blocks ${anaTypes}`)

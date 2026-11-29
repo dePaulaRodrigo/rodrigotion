@@ -14,7 +14,7 @@ import { DatabaseView } from '../database/DatabaseView'
 import { RowProperties } from '../database/RowProperties'
 import { api, errorMessage } from '../api'
 import { bridge } from '../bridge'
-import { Check, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Trash2, ZoomIn, ZoomOut, Pin } from '../icons'
+import { Check, ChevronLeft, ChevronRight, ChevronsRight, Eye, FileDown, FolderInput, FileUp, History, MoreHorizontal, PageIcon, Plus, Pencil, Presentation, Sparkles, Trash2, ZoomIn, ZoomOut, Pin } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
 
@@ -24,6 +24,10 @@ interface Props {
   subPages: PageSummary[]
   sidebarHidden: boolean
   onShowSidebar: () => void
+  /** Back / forward through the pages visited, as in a browser. */
+  canBack: boolean
+  canForward: boolean
+  onNav: (dir: 'back' | 'forward') => void
   onOpen: (id: string) => void
   onTitle: (id: string, title: string) => void
   onIcon: (id: string, icon: string | null) => void
@@ -128,6 +132,14 @@ export function PageView(props: Props): React.JSX.Element {
             <ChevronsRight {...LI} />
           </button>
         )}
+        <div className="nav-buttons">
+          <button className="topbar-button" title="Back (Alt+←)" aria-label="Back" disabled={!props.canBack} onClick={() => props.onNav('back')}>
+            <ChevronLeft {...LI} />
+          </button>
+          <button className="topbar-button" title="Forward (Alt+→)" aria-label="Forward" disabled={!props.canForward} onClick={() => props.onNav('forward')}>
+            <ChevronRight {...LI} />
+          </button>
+        </div>
         <nav className="breadcrumbs">
           {props.trail.map((p, i) => (
             <span key={p.id} className="crumb-wrap">

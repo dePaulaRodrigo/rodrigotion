@@ -116,6 +116,19 @@ await win.keyboard.press('Enter')
 await win.locator('.db-inline-title').waitFor()
 await win.locator('.db-inline-title').fill('Checklist')
 await win.locator('.db-inline-title').press('Enter')
+// Clicking into the inline database leaves no blue "selected block" tint on it.
+await win.locator('.bn-block-content[data-content-type="database"]').first().click({ position: { x: 300, y: 12 } })
+await win.waitForTimeout(200)
+const tint = await win.evaluate(() => {
+  const block = document.querySelector('.bn-block-content[data-content-type="database"]')
+  const inner = block?.firstElementChild
+  if (!inner) return 'missing'
+  const after = getComputedStyle(inner, '::after')
+  const selected = !!block.closest('.ProseMirror-selectednode') || block.classList.contains('ProseMirror-selectednode')
+  return { selected, drawn: after.content !== 'none' && after.display !== 'none' }
+})
+if (tint === 'missing' || tint.drawn) throw new Error('database block shows the selected-block tint: ' + JSON.stringify(tint))
+console.log('inline database clicked:', JSON.stringify(tint))
 await shot('db-3-template.png')
 await win.locator('.crumb', { hasText: 'Conversation Classes' }).click()
 await win.locator('.db-new-more').click()
@@ -209,5 +222,25 @@ await win.keyboard.press('Escape')
 await win.locator('.crumb', { hasText: 'Conversation Classes' }).click().catch(() => {})
 await win.locator('.db-table').waitFor()
 await shot('db-4-dark.png')
+
+// Back and forward, as in a browser.
+{
+  const titleNow = () => win.evaluate(() => document.title)
+  await win.locator('.tree-title', { hasText: 'Conversation Classes' }).click()
+  await win.waitForFunction(() => document.title.startsWith('Conversation Classes'))
+  await win.locator('.tree-title', { hasText: 'Shelf' }).click()
+  await win.waitForFunction(() => document.title.startsWith('Shelf'))
+  const here = await titleNow()
+  await win.locator('.nav-buttons button[aria-label="Back"]').click()
+  await win.waitForFunction((t) => document.title !== t, here)
+  const before = await titleNow()
+  if (!before.startsWith('Conversation Classes')) throw new Error('back went to ' + before)
+  if (await win.locator('.nav-buttons button[aria-label="Forward"]').isDisabled()) throw new Error('forward not enabled after going back')
+  await win.keyboard.press('Alt+ArrowRight')
+  await win.waitForFunction((t) => document.title === t, here)
+  await win.keyboard.press('Control+[')
+  await win.waitForFunction((t) => document.title === t, before)
+  console.log(`back and forward: "${here}" ⇄ "${before}" ok`)
+}
 await app.close()
 console.log('database smoke test passed; screenshots in', shots)

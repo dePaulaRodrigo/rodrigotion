@@ -60,5 +60,28 @@ if (await win.locator('.sidebar').getByText('After the export').count()) fail('r
 const kept = readdirSync(join(dataDir, 'backups', 'before-restore'))
 if (kept.length !== 1 || !existsSync(join(dataDir, 'backups', 'before-restore', kept[0], 'workspace.db'))) fail('previous workspace not kept')
 await win.screenshot({ path: join(shots, 'export-2-restored.png') })
+
+// Several pages at once: click one, Shift-click another, Delete, then Undo.
+for (const t of ['Pick A', 'Pick B', 'Pick C']) {
+  await win.keyboard.press('Control+n')
+  await win.locator('.page-title').fill(t)
+  await win.locator('.sidebar .tree-title', { hasText: t }).waitFor()
+}
+await win.locator('.sidebar .tree-title', { hasText: 'Pick A' }).click()
+await win.locator('.sidebar .tree-title', { hasText: 'Pick C' }).click({ modifiers: ['Shift'] })
+await win.locator('.sidebar-selection', { hasText: '3 selected' }).waitFor()
+await win.screenshot({ path: join(shots, 'export-3-selected.png') })
+await win.keyboard.press('Delete')
+await win.locator('.toast', { hasText: 'Moved 3 pages to the trash' }).waitFor()
+for (const t of ['Pick A', 'Pick B', 'Pick C']) if (await win.locator('.sidebar .tree-title', { hasText: t }).count()) fail(t + ' still in the sidebar')
+await win.locator('.toast-action', { hasText: 'Undo' }).click()
+for (const t of ['Pick A', 'Pick B', 'Pick C']) await win.locator('.sidebar .tree-title', { hasText: t }).waitFor()
+// Ctrl-click picks one at a time (with the open page).
+await win.locator('.sidebar .tree-title', { hasText: 'Pick A' }).click()
+await win.locator('.sidebar .tree-title', { hasText: 'Pick C' }).click({ modifiers: ['Control'] })
+await win.locator('.sidebar-selection', { hasText: '2 selected' }).waitFor()
+await win.keyboard.press('Escape')
+await win.locator('.sidebar-selection').waitFor({ state: 'detached' })
+console.log('select several, trash, undo: ok')
 await app.close()
 console.log('export smoke test passed; screenshots in', shots)

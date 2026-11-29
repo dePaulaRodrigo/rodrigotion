@@ -407,6 +407,61 @@ describe('import', () => {
     expect(docs[0].text).toMatch(/!\[Dolly Parton 2\]\(rodrigotion-file:\/\/file\/[0-9a-f]{64}\.png\)/)
   })
 
+  it('places rows of same-named databases (Notion\'s "X abcd-wxyz" folders) and groups pages of folders with no page', () => {
+    const t = (s: string): Uint8Array => new TextEncoder().encode(s)
+    const E = 'Export-4fec7b7f-87e8-4c49-9e02-5ac6d7576c50'
+    const A = '36d7842b6c3f4adaabb965821f10ed50'
+    const B = '6e601869cd054d4ba3baaab2705628e2'
+    const C = 'a67639a567eb4def8d2132a326fca084'
+    const docs = ws.prepareImport([
+      { path: `${E}/Thiago a5fdef931dcc4b48afcbf6d0b8673b0a.html`, data: t('<p>Thiago</p>') },
+      { path: `${E}/Thiago/Classes & Content ${A}_all.csv`, data: t('Name\nAging\n') },
+      { path: `${E}/Thiago/Classes & Content/Aging 1111111111111111111111111111aaaa.html`, data: t('<p>a</p>') },
+      { path: `${E}/Thiago/Classes & Content (1) ${B}_all.csv`, data: t('Name\nAging\n') },
+      { path: `${E}/Thiago/Classes & Content (1)/Aging 2222222222222222222222222222bbbb.html`, data: t('<p>b</p>') },
+      { path: `${E}/Thiago/Classes & Content (1) ${C}_all.csv`, data: t('Name\nAging\n') },
+      { path: `${E}/Thiago/Classes & Content (1) a676-a084/Aging 3333333333333333333333333333cccc.html`, data: t('<p>c</p>') },
+      // Rows of a database whose own page isn't in the export.
+      { path: `${E}/Classes & Content/Pronouns 86a704d606fc4302bed9156080d5ed2f.html`, data: t('<p>p</p>') },
+      // A PDF attached to a page is not a page.
+      { path: `${E}/attachments/abc/notes.pdf`, data: t('%PDF-1.4') }
+    ])
+    const byPath = (end: string) => docs.find((d) => d.key.endsWith(end))!
+    expect(byPath('Aging 1111111111111111111111111111aaaa').parentKey).toBe(`${E}/Thiago/Classes & Content ${A}`)
+    expect(byPath('Aging 2222222222222222222222222222bbbb').parentKey).toBe(`${E}/Thiago/Classes & Content (1) ${B}`)
+    expect(byPath('Aging 3333333333333333333333333333cccc').parentKey).toBe(`${E}/Thiago/Classes & Content (1) ${C}`)
+    // The export's outer folder becomes one "Notion import" page holding everything.
+    const outer = docs.find((d) => d.key === E)!
+    expect(outer.title).toBe('Notion import')
+    expect(outer.parentKey).toBeNull()
+    expect(byPath('Thiago a5fdef931dcc4b48afcbf6d0b8673b0a').parentKey).toBe(E)
+    const holder = docs.find((d) => d.key === `${E}/Classes & Content`)!
+    expect(holder.title).toBe('Classes & Content')
+    expect(holder.parentKey).toBe(E)
+    expect(byPath('Pronouns 86a704d606fc4302bed9156080d5ed2f').parentKey).toBe(holder.key)
+    expect(docs.some((d) => d.kind === 'pdf')).toBe(false)
+    expect(docs[0].key).toBe(E) // parents come first
+  })
+
+  it('makes one "Notion import" page for an unzipped export folder, and one page named after any other folder', () => {
+    const t = (s: string): Uint8Array => new TextEncoder().encode(s)
+    const outer = '59cb9186-20ab-4585-8207-4d2dc03d11ef_Export-4fec7b7f-87e8-4c49-9e02-5ac6d7576c50'
+    const inner = 'Export-4fec7b7f-87e8-4c49-9e02-5ac6d7576c50'
+    const docs = ws.prepareImport([
+      { path: `${outer}/${inner}/Aline f7286ee1b27d4c9a9deacf3cca14abaa.html`, data: t('<p>a</p>') },
+      { path: `${outer}/${inner}/Bruno 11329c626442802aa621e9bca5749f79.html`, data: t('<p>b</p>') }
+    ])
+    const tops = docs.filter((d) => d.parentKey === null)
+    expect(tops.map((d) => d.title)).toEqual(['Notion import'])
+    expect(docs.filter((d) => d.parentKey === tops[0].key).map((d) => d.title).sort()).toEqual(['Aline', 'Bruno'])
+
+    const lessons = ws.prepareImport([
+      { path: 'Lessons/Food.md', data: t('# Food') },
+      { path: 'Lessons/Travel.md', data: t('# Travel') }
+    ])
+    expect(lessons.filter((d) => d.parentKey === null).map((d) => d.title)).toEqual(['Lessons'])
+  })
+
   it('leaves web links and missing files alone', () => {
     const md = new TextEncoder().encode('[site](https://example.com) ![](missing.png)')
     const [doc] = ws.prepareImport([{ path: 'notes.md', data: md }])

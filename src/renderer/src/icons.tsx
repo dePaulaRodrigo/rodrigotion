@@ -7,6 +7,7 @@ import { FileText } from 'lucide-react'
 
 export {
   Check,
+  ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,

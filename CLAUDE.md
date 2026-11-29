@@ -157,6 +157,20 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    "Export the whole workspace…" / "Restore from an export…" (not in browser
    tabs). Env for tests: RODRIGOTION_EXPORT_FILE, RODRIGOTION_RESTORE_FILE,
    RODRIGOTION_NO_RELAUNCH. Tests: tests/exporter.test.ts, smoke:export.
+   v0.7.1 (from his full HTML import, which came in flat): core/importer.ts
+   matches Notion's "X abcd-wxyz" folders (same-named siblings; id's first/
+   last 4) and gives a plain "X" folder to the same-named database whose coded
+   folder is absent; folders with no page of their own get a holder page named
+   after them ("Notion import" for (…_)Export-<id>; a lone holder inside a
+   holder is collapsed); attachments/ PDFs aren't pages. Folder imports keep
+   the folder's name as the first path part (main pickImportFolder, browser
+   webkitRelativePath), so an import lands in one page. Sidebar multi-select
+   (Ctrl/Shift-click, .sidebar-selection bar, Delete/Esc, menu) → trashMany
+   with an Undo toast (toastAction). Back/forward (App nav ref; skips trashed
+   pages; Alt+←/→, Ctrl+[/], mouse buttons 3/4; .nav-buttons in the topbar).
+   CSS: database block never shows BlockNote's selected-node tint (pages that
+   start with a database opened with it selected); .bn-block with a
+   background colour is rounded too (BlockNote paints it there as well).
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

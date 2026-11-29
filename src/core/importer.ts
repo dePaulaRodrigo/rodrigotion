@@ -64,7 +64,8 @@ export function prepareImport(
 ): ImportedDoc[] {
   const all = expandZips(files)
   const byPath = new Map(all.map((f) => [normalize(f.path).replace(/\\/g, '/'), f]))
-  const docs = all.filter((f) => DOC_KINDS[extname(f.path).slice(1).toLowerCase()])
+  // (Files in Notion's "attachments" folder belong to pages; they aren't pages.)
+  const docs = all.filter((f) => DOC_KINDS[extname(f.path).slice(1).toLowerCase()] && !/(^|\/)attachments\//.test(f.path))
 
   // A document "A/B.md" goes inside "A.md" (Notion's layout for sub-pages).
   const keyOf = (p: string): string => p.slice(0, p.length - extname(p).length)
@@ -76,14 +77,34 @@ export function prepareImport(
   const alias = (bare: string, k: string): void => {
     withoutId.set(bare, withoutId.has(bare) && withoutId.get(bare) !== k ? null : k)
   }
+  // When two things in one place share a name, Notion tells their folders apart
+  // with a short code: "X abcd-wxyz" (the id's first and last four characters).
+  const shortFolders = new Map<string, string>()
+  const sameName = new Map<string, Set<string>>()
   for (const k of keys) {
-    const bare = k.replace(/ [0-9a-f]{32}$/i, '')
-    if (bare === k) continue
+    const m = k.match(/^(.*) ([0-9a-f]{32})$/i)
+    if (!m) continue
+    const [, bare, id] = m
     alias(bare, k)
+    sameName.set(bare, (sameName.get(bare) ?? new Set()).add(k))
+    shortFolders.set(`${bare} ${id.slice(0, 4).toLowerCase()}-${id.slice(-4).toLowerCase()}`, k)
     // A database without a name: its CSV is "Untitled Database <id>" but its
     // folder of row pages is just "Untitled".
     if (/(^|\/)Untitled Database$/.test(bare)) alias(bare.replace(/Untitled Database$/, 'Untitled'), k)
   }
+  // Which folders exist: a plain "X" folder belongs to the one "X" whose coded
+  // folder isn't there.
+  const folders = new Set<string>()
+  for (const f of all) {
+    for (let d = dirname(normalize(f.path).replace(/\\/g, '/')); d !== '.' && d !== '/' && !folders.has(d); d = dirname(d)) folders.add(d)
+  }
+  for (const [bare, ks] of sameName) {
+    if (ks.size < 2 || withoutId.get(bare) !== null) continue
+    const left = [...ks].filter((k) => ![...shortFolders].some(([folder, owner]) => owner === k && folders.has(folder)))
+    if (left.length === 1) withoutId.set(bare, left[0])
+  }
+  /** Folders with no page of their own (made into plain pages named after them). */
+  const missing = new Set<string>()
   const parentOf = (dir: string): string | null => {
     if (dir === '.') return null
     if (keys.has(dir)) return dir
@@ -91,8 +112,16 @@ export function prepareImport(
     const up = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '.'
     const upKey = up === '.' ? null : parentOf(up)
     const name = dir.slice(dir.lastIndexOf('/') + 1)
-    const candidate = withoutId.get(upKey ? `${upKey}/${name}` : name) ?? withoutId.get(dir)
-    return candidate ?? null
+    const where = (n: string): string => (upKey ? `${upKey}/${n}` : n)
+    const candidate =
+      withoutId.get(where(name)) ?? withoutId.get(dir) ?? shortFolders.get(where(name)) ?? shortFolders.get(dir)
+    if (candidate) return candidate
+    // Nothing in the export is this folder's page (e.g. a database whose own
+    // page wasn't exported, or the export's outer folder): hold its pages in a
+    // plain page named after it, instead of scattering them.
+    const own = upKey ? `${upKey}/${name}` : name
+    missing.add(own)
+    return own
   }
   const stored = new Map<string, string>()
 
@@ -138,7 +167,7 @@ export function prepareImport(
     }
   }
 
-  return docs
+  const out = docs
     .map((d): ImportedDoc => {
       const kind = DOC_KINDS[extname(d.path).slice(1).toLowerCase()]
       const doc: ImportedDoc = {
@@ -167,5 +196,42 @@ export function prepareImport(
       }
       return doc
     })
-    .sort((a, b) => a.key.split('/').length - b.key.split('/').length)
+  // Pages for the folders that had none (parents first, so work out each one's
+  // own parent before listing them).
+  const holders: ImportedDoc[] = []
+  const seen = new Set<string>()
+  for (let added = true; added; ) {
+    added = false
+    for (const key of [...missing]) {
+      if (seen.has(key)) continue
+      seen.add(key)
+      added = true
+      const up = key.includes('/') ? key.slice(0, key.lastIndexOf('/')) : '.'
+      const name = key.slice(key.lastIndexOf('/') + 1)
+      holders.push({
+        key,
+        parentKey: up === '.' ? null : parentOf(up),
+        // Notion's export folder is called "Export-<id>" (unzipped: "<id>_Export-<id>").
+        title: /(^|_)Export-[0-9a-f-]{8,}$/i.test(name) ? 'Notion import' : titleFromFileName(name) || 'Untitled',
+        kind: 'markdown',
+        text: ''
+      })
+    }
+  }
+  // A folder holding only another folder (an unzipped export: "<id>_Export-<id>/
+  // Export-<id>/…") needs one page, not two: drop the outer one.
+  let docsOut = [...holders, ...out]
+  for (;;) {
+    const tops = holders.filter((h) => h.parentKey === null && docsOut.includes(h))
+    const lone = tops.find((h) => {
+      const kids = docsOut.filter((d) => d.parentKey === h.key)
+      return kids.length === 1 && holders.includes(kids[0])
+    })
+    if (!lone) break
+    const kid = docsOut.find((d) => d.parentKey === lone.key)!
+    kid.parentKey = null
+    if (lone.title === 'Notion import') kid.title = 'Notion import'
+    docsOut = docsOut.filter((d) => d !== lone)
+  }
+  return docsOut.sort((a, b) => a.key.split('/').length - b.key.split('/').length)
 }
