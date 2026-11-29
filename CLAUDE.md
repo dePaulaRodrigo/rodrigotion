@@ -215,6 +215,18 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    deleteForever, emptyTrash and the 30-day purge; emptyTrash leaves files to
    removeUnusedFilesAsync in the background (main). PageStore.deleteForever
    removed. Measured freeze for a 630 MB zip: 21 s → 0.3–0.5 s.
+   v0.7.6 (his 2.2 GB Markdown & CSV workspace export, 29 Nov — the full
+   Notion → Work → Students → Active Students (rows) → student → lesson tables
+   chain is there): renderer/importer.ts dropViewSettings removes the
+   "sort:"/"filter:" blocks Notion writes under a CSV link; Markdown database
+   pages ("X.md" holding only the link to "X_all.csv") are databasePages like
+   HTML ones (never skip the CSV itself: same key); placeBlocks (sole CSV link →
+   database, sole page link → pageLink, notion.com → note, links inside text to
+   imported pages → "#page/<id>") is used for page bodies AND rows (importDatabase
+   `place`); a doc whose parent is a row finds it via rowIds. PAGE_LINK
+   "#page/<id>": App overrides window.open (BlockNote's link "open" button) to
+   open the page. Checked on a slice of his real export (Ana Paula Borgo: five
+   inline tables). Test: smoke-notion part 3.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

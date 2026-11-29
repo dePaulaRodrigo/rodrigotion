@@ -157,7 +157,7 @@ if (top.map((p) => p.title).join() !== 'Notion import') fail(`HTML: top-level pa
 if (h.tree.find((p) => p.id === h.ana.id).parentId !== top[0].id) fail('HTML: Ana is not inside "Notion import"')
 if (!h.ana.icon?.startsWith('rodrigotion-file://')) fail(`HTML: icon ${h.ana.icon}`)
 const anaTypes = h.ana.blocks.map((b) => b.type).join(',')
-if (anaTypes !== 'database,heading,pageLink,heading,database,paragraph' && anaTypes !== 'database,heading,pageLink,heading,database') fail(`HTML: Ana's blocks ${anaTypes}`)
+if (anaTypes !== "database,heading,pageLink,heading,database,paragraph" && anaTypes !== "database,heading,pageLink,heading,database") fail(`HTML: Ana blocks ${anaTypes} ${JSON.stringify(h.dbs.map((d) => [d.title, d.inline, d.parentId === h.ana.id]))} ${JSON.stringify(h.tree.filter((p) => p.title === "2026"))}`)
 const log2 = h.dbs.find((d) => d.title === '2026')
 if (!log2 || log2.inline || log2.parentId !== h.ana.id) fail('HTML: 2026 is not a full-page database under Ana')
 if (h.ana.blocks.find((b) => b.type === 'pageLink').props.pageId !== log2.pageId) fail('HTML: the page link does not open 2026')
@@ -171,4 +171,84 @@ if (!grammar.inline || !['', 'Untitled database'].includes(grammar.title) || gra
 if (!grammar.rows[0].text.includes('Regular and irregular')) fail('HTML: the Untitled folder page was not matched to its row')
 if (!h.dbs.find((d) => d.title === '4 Classes a Month')?.inline) fail('HTML: 4 Classes a Month is not inline')
 await app2.close()
+
+// ---- a Markdown & CSV workspace export where the students are rows of a table --------
+// (his 2.2 GB export of 29 Nov): Notion (a database) → Work → Students → "Active
+// Students" (rows) → Ana → her own lesson tables, each written as its link followed by
+// the view's "sort:" lines, plus each table's own page holding just that link.
+const md = join(mkdtempSync(join(tmpdir(), 'rodrigotion-notionmd-')), 'Export-65f0b1cf-980e-4765-b2db-2e9fff7b3064')
+const put = (rel, text) => {
+  mkdirSync(join(md, rel, '..'), { recursive: true })
+  writeFileSync(join(md, rel), text)
+}
+const N = 'Notion 39e29c626442805bbd4cd975eae70d8e'
+const W = 'Work 3f029c62644280b2ba23e98743fa5e1b'
+const S = 'Students 02888387328040429a12b1c88da53533'
+const AS = 'Active Students 10206e9269884ae4b02c40f17ddd5d11'
+const AN = 'Ana Borgo a94b0eba7bb4499c9abe0ae35fd90a82'
+const L21 = '2021 Lessons b1bbabb401f74c42bc15aeb105ceb2fd'
+const M26 = '4 Classes a Month 2026 7afea3fff2e349f0b87359f1df8361a7'
+const enc = (x) => x.split('/').map(encodeURIComponent).join('/')
+put(`${N}.md`, `# Notion\n\n[Notion](${enc(N)}_all.csv)\n\nsort: \nName: ascending`)
+put(`${N}_all.csv`, '\uFEFFName\nWork\n')
+put(`Notion/${W}.md`, `# Work\n\n[Students](Work/${enc(S)}.md)`)
+put(`Notion/Work/${S}.md`, `# Students\n\n[Active Students](Students/${enc(AS)}_all.csv)\n\nsort: \nNames: ascending`)
+put(`Notion/Work/Students/${AS}_all.csv`, '\uFEFFNames\nAna Borgo\n')
+put(
+  `Notion/Work/Students/Active Students/${AN}.md`,
+  `# Ana Borgo\n\n[4 Classes a Month 2026](${enc('Ana Borgo/' + M26)}_all.csv)\n\n## Classes & Content\n\n[2021 Lessons](${enc('Ana Borgo/' + L21)}_all.csv)\n\nsort: \nDate: ascending\n\nShe works in logistics. See [Conditionals](${enc('Ana Borgo/2021 Lessons/Conditionals 4b87f7d3be574eb3b28d105e54283fa7')}.md) for homework.`
+)
+put(`Notion/Work/Students/Active Students/Ana Borgo/${L21}.md`, `# 2021 Lessons\n\n[2021 Lessons](${enc(L21)}_all.csv)\n\nsort: \nDate: ascending`)
+put(`Notion/Work/Students/Active Students/Ana Borgo/${L21}_all.csv`, '\uFEFFClass,Date\nConditionals,"July 19, 2021"\nHoneybees,"July 26, 2021"\n')
+put(`Notion/Work/Students/Active Students/Ana Borgo/2021 Lessons/Conditionals 4b87f7d3be574eb3b28d105e54283fa7.md`, '# Conditionals\n\nDate: July 19, 2021\n\nIf I were you, I would study.')
+put(`Notion/Work/Students/Active Students/Ana Borgo/${M26}_all.csv`, '\uFEFFProperty,1/4,2/4\nJunho,Yes,Yes\nJulho,Yes,No\n')
+
+const app3 = await electron.launch({
+  args: ['.', '--no-sandbox', '--disable-gpu'],
+  env: { ...process.env, RODRIGOTION_DATA_DIR: mkdtempSync(join(tmpdir(), 'rodrigotion-notionmd-data-')), RODRIGOTION_IMPORT_FOLDER: md }
+})
+const win3 = await app3.firstWindow()
+win3.on('pageerror', (e) => console.error('page error:', e.message))
+await win3.getByText('Your workspace is empty.').waitFor()
+await win3.locator('.sidebar-action', { hasText: 'Import' }).click()
+await win3.locator('.menu-item', { hasText: 'A folder…' }).click()
+await win3.locator('.toast', { hasText: /^Imported/ }).waitFor({ timeout: 60_000 })
+const m = await win3.evaluate(async () => {
+  const api = window.rodrigotion
+  const tree = await api.listTree()
+  const dbs = await api.listDatabases()
+  const byTitle = (t) => dbs.find((d) => d.title === t)
+  const active = byTitle('Active Students')
+  const rows = (await api.queryDatabase(active.id, null)).rows
+  const ana = await api.getPage(rows.find((r) => r.title === 'Ana Borgo').id)
+  const lessons = byTitle('2021 Lessons')
+  const lessonRows = (await api.queryDatabase(lessons.id, null)).rows
+  const conditionals = await api.getPage(lessonRows.find((r) => r.title === 'Conditionals').id)
+  return {
+    top: tree.filter((p) => !p.parentId).map((p) => p.title),
+    anaBlocks: JSON.parse(ana.content ?? '[]'),
+    anaId: ana.id,
+    lessons: { inline: lessons.inline, pageId: lessons.pageId, rows: lessonRows.map((r) => r.title).sort() },
+    months: byTitle('4 Classes a Month 2026') && { inline: byTitle('4 Classes a Month 2026').inline, pageId: byTitle('4 Classes a Month 2026').pageId },
+    conditionals: conditionals.content ?? '',
+    loose: tree.filter((p) => ['2021 Lessons', '4 Classes a Month 2026'].includes(p.title) && !p.databaseId).length,
+    conditionalsId: lessonRows.find((r) => r.title === 'Conditionals').id
+  }
+})
+// A link inside text to another imported page opens that page.
+const inText = JSON.stringify(m.anaBlocks)
+if (!inText.includes(`#page/${m.conditionalsId}`)) fail(`Markdown: the link to Conditionals inside text was not pointed at the page: ${inText.slice(-400)}`)
+await win3.evaluate((id) => window.open(new URL('#page/' + id, location.href).href, '_blank'), m.conditionalsId)
+await win3.waitForFunction(() => document.title.startsWith('Conditionals'))
+await app3.close()
+const anaKinds = m.anaBlocks.map((b) => b.type).join(',')
+if (m.top.join() !== 'Notion import') fail(`Markdown: top-level pages ${m.top}`)
+if (anaKinds !== 'database,heading,database,paragraph') fail(`Markdown: Ana's blocks ${anaKinds}`)
+if (JSON.stringify(m.anaBlocks).includes('sort:')) fail("Markdown: the view's sort settings came in as text")
+if (!m.lessons.inline || m.lessons.pageId !== m.anaId) fail(`Markdown: 2021 Lessons is not a table inside Ana: ${JSON.stringify(m.lessons)}`)
+if (m.lessons.rows.join() !== 'Conditionals,Honeybees') fail(`Markdown: lessons ${m.lessons.rows}`)
+if (!m.months?.inline || m.months.pageId !== m.anaId) fail('Markdown: 4 Classes a Month 2026 is not inside Ana')
+if (!m.conditionals.includes('If I were you')) fail("Markdown: the lesson's page text is missing")
+if (m.loose) fail('Markdown: a table also came in as a loose page')
+console.log('markdown export with students as rows: ok')
 console.log('notion import smoke test passed')

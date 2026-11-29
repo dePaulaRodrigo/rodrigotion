@@ -421,6 +421,25 @@ export function App(): React.JSX.Element {
     document.title = t ? `${t} — Rubicon` : 'Rubicon'
   }, [page?.title])
 
+  // ---- links inside text to other pages ("#page/<id>") ----------------------
+  // The editor opens a link with window.open; a page link opens the page here.
+  const openRef = useRef(open)
+  openRef.current = open
+  useEffect(() => {
+    const original = window.open.bind(window)
+    window.open = ((url?: string | URL, target?: string, features?: string) => {
+      const m = String(url ?? '').match(/#page\/([\w-]+)$/)
+      if (m) {
+        openRef.current(m[1])
+        return null
+      }
+      return original(url, target, features)
+    }) as typeof window.open
+    return () => {
+      window.open = original
+    }
+  }, [])
+
   // ---- back and forward, as in a browser -----------------------------------
   // Every page change adds the page left behind to "back", except moves made
   // by these buttons themselves.

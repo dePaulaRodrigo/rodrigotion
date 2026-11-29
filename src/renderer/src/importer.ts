@@ -16,6 +16,9 @@ type Block = ReturnType<AppEditorType['tryParseHTMLToBlocks']>[number]
 type AppEditorType = typeof schema.BlockNoteEditor
 type AnyBlock = { type: string; props?: Record<string, unknown>; content?: unknown; children?: AnyBlock[] }
 
+/** How a link inside text points at a Rubicon page: "#page/<id>" (App opens it). */
+export const PAGE_LINK = '#page/'
+
 let parser: AppEditorType | null = null
 function editor(): AppEditorType {
   // A hidden editor, used only to convert HTML/Markdown to blocks.
@@ -403,7 +406,8 @@ async function importDatabase(
   rowIds: Map<string, string>,
   pending: PendingRelation[],
   inline = false,
-  onRow: () => void = () => {}
+  onRow: () => void = () => {},
+  place: (pageId: string, docKey: string, blocks: AnyBlock[]) => Promise<AnyBlock[]> = async (_p, _k, b) => b
 ): Promise<{ pageId: string; databaseId: string }> {
   const table = parseCsv(csv.text ?? '')
   const header = table[0] ?? ['Name']
@@ -567,7 +571,8 @@ async function importDatabase(
       await decorate(page.id, converted)
       // Notion's HTML pages repeat the properties in a table at the top.
       const clean = doc.kind === 'html' ? blocks.filter((b, k) => !(k === 0 && b.type === 'table')) : blocks
-      await saveBlocks(page.id, clean)
+      // Tables and page links inside the row's page are placed like a page's.
+      await saveBlocks(page.id, await place(page.id, doc.key, clean))
     }
   }
   return { pageId: database.pageId, databaseId: database.id }
@@ -589,6 +594,34 @@ function linkedKey(href: string, pageKey: string, ext: string): string | null {
     else if (seg && seg !== '.') parts.push(seg)
   }
   return parts.join('/').slice(0, -(ext.length + 1))
+}
+
+/**
+ * Removes the view settings Notion's Markdown export writes under a table's
+ * link: blocks of lines that start with "sort:", "filter:" or "group:".
+ */
+export function dropViewSettings(md: string): string {
+  const lines = md.split('\n')
+  const out: string[] = []
+  const csvLink = /^\s*\[[^\]]*\]\([^)\s]+\.csv\)\s*$/i
+  const setting = /^\s*(sort|filter|filters|group|group by|sub-group|subgroup):\s*$/i
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i])
+    if (!csvLink.test(lines[i])) continue
+    // After the link: blank lines, then any "sort:" blocks (a heading line and
+    // the lines under it, up to a blank line).
+    let j = i + 1
+    for (;;) {
+      let k = j
+      while (k < lines.length && !lines[k].trim()) k++
+      if (k >= lines.length || !setting.test(lines[k])) break
+      k++
+      while (k < lines.length && lines[k].trim()) k++
+      j = k
+    }
+    i = j - 1
+  }
+  return out.join('\n')
 }
 
 /** A paragraph that is only a link: its address. */
@@ -642,13 +675,17 @@ export async function importDocs(
     if (csvByKey.has(k)) return k
     return k.endsWith('_all') && csvByKey.has(k.slice(0, -4)) ? k.slice(0, -4) : null
   }
-  const databasePages = new Map(docs.filter((d) => d.kind === 'html' && csvByKey.has(d.key)).map((d) => [d.key, d]))
+  // Notion's Markdown export writes a table's view settings under its link
+  // ("sort:" / "Date: ascending"): not content.
+  docs = docs.map((d) => (d.kind === 'markdown' && d.text ? { ...d, text: dropViewSettings(d.text) } : d))
+  // (Markdown exports do the same: "2026.md" holding only the link to "2026_all.csv".)
+  const databasePages = new Map(docs.filter((d) => (d.kind === 'html' || d.kind === 'markdown') && csvByKey.has(d.key)).map((d) => [d.key, d]))
   for (const d of docs) {
-    if (!d.text) continue
+    if (!d.text || databasePages.has(d.key)) continue
     const links =
       d.kind === 'markdown'
         ? [...d.text.matchAll(/^\s*\[[^\]]*\]\(([^)\s]+\.csv)\)\s*$/gim)].map((m) => m[1])
-        : d.kind === 'html' && !databasePages.has(d.key)
+        : d.kind === 'html'
           ? [...d.text.matchAll(/href="([^"]+\.csv)"/gi)].map((m) => m[1])
           : []
     for (const href of links) {
@@ -663,14 +700,83 @@ export async function importDocs(
     const k = linkedKey(href, from, 'html') ?? linkedKey(href, from, 'md')
     return k && docKeys.has(k) ? k : null
   }
+  /**
+   * A page's blocks as they go in Rubicon: a link alone to a CSV becomes that
+   * database, in place; a link alone to another page of the export becomes a
+   * page link; a link to a Notion view of a database kept elsewhere becomes a
+   * note. Used for pages and for database rows alike (a student can be a row
+   * of "Active Students" and hold her own lesson tables).
+   */
+  const placeBlocks = async (pageId: string, docKey: string, raw: AnyBlock[]): Promise<AnyBlock[]> => {
+    const blocks: AnyBlock[] = []
+    for (const b of raw) {
+      const href = soleLink(b)
+      const csvKey = href ? csvKeyOf(href, docKey) : null
+      const csv = csvKey && inlineCsv.has(csvKey) ? csvByKey.get(csvKey) : undefined
+      if (csv && !pageIds.has(csv.key)) {
+        pageIds.set(csv.key, pageId)
+        const d = await importDatabase(csv, docs.filter((x) => isRow(x) && x.parentKey === csv.key), pageId, rowIds, pending, true, step, placeBlocks)
+        blocks.push({ type: 'database', props: { databaseId: d.databaseId } })
+      } else if (href && pageKeyOf(href, docKey)) {
+        // A link to another page of the export: a page link, filled in at the end.
+        const key = pageKeyOf(href, docKey)!
+        blocks.push({ type: 'pageLink', props: { pageId: `import:${key}` } })
+        const entry = pageLinks.find((x) => x.pageId === pageId)
+        if (entry) entry.keys.push(key)
+        else pageLinks.push({ pageId, keys: [key] })
+      } else if (href && /^https?:\/\/([\w-]+\.)?notion\.(so|site|com)\//i.test(href)) {
+        // A linked view of a database stored elsewhere in Notion: say what's missing.
+        const name = plainText(b.content).trim() || 'A database'
+        blocks.push({
+          type: 'paragraph',
+          props: { textColor: 'gray' },
+          content: [{ type: 'text', text: `🔗 "${name}" was a view of a database kept elsewhere in Notion, so it wasn't in this export. Import that database, then type /linked here to show it.`, styles: {} }]
+        })
+      } else blocks.push(b)
+    }
+    // Links to other pages of the export inside text ("see [Grammar](Grammar%20id.md)"):
+    // pointed at the imported page, filled in at the end like page links.
+    const inText: string[] = []
+    const relink = (content: unknown): void => {
+      if (Array.isArray(content)) {
+        for (const n of content as { type?: string; href?: string; content?: unknown }[]) {
+          if (n?.type === 'link' && typeof n.href === 'string') {
+            const key = pageKeyOf(n.href, docKey)
+            if (key) {
+              n.href = `${PAGE_LINK}import:${key}`
+              inText.push(key)
+            }
+          } else if (n?.content) relink(n.content)
+        }
+      } else if (content && typeof content === 'object') {
+        for (const row of (content as { rows?: { cells?: unknown[] }[] }).rows ?? [])
+          for (const cell of row.cells ?? []) relink(Array.isArray(cell) ? cell : (cell as { content?: unknown })?.content)
+      }
+    }
+    const walk = (list: AnyBlock[]): void => {
+      for (const b of list) {
+        relink(b.content)
+        if (b.children) walk(b.children)
+      }
+    }
+    walk(blocks)
+    if (inText.length) {
+      const entry = pageLinks.find((x) => x.pageId === pageId)
+      if (entry) entry.keys.push(...inText)
+      else pageLinks.push({ pageId, keys: inText })
+    }
+    return blocks
+  }
+
   for (const doc of docs) {
     if (isRow(doc)) continue // counted when its database is made
     step()
     if (doc.kind === 'csv' && inlineCsv.has(doc.key)) continue
-    if (doc.kind === 'html' && databasePages.has(doc.key)) continue // made with its CSV
-    const parent = (doc.parentKey && pageIds.get(doc.parentKey)) || parentId
+    if (doc.kind !== 'csv' && databasePages.has(doc.key)) continue // made with its CSV
+    // Its place: a page of the import, or a row (pages inside a database row).
+    const parent = (doc.parentKey && (pageIds.get(doc.parentKey) ?? rowIds.get(doc.parentKey))) || parentId
     if (doc.kind === 'csv') {
-      const { pageId } = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent, rowIds, pending, false, step)
+      const { pageId } = await importDatabase(doc, docs.filter((d) => isRow(d) && d.parentKey === doc.key), parent, rowIds, pending, false, step, placeBlocks)
       const own = databasePages.get(doc.key)
       if (own) await decorate(pageId, await toBlocks(own))
       pageIds.set(doc.key, pageId)
@@ -685,48 +791,47 @@ export async function importDocs(
     pageIds.set(doc.key, page.id)
     first ??= page.id
     count++
-    const blocks: AnyBlock[] = []
-    for (const b of raw) {
-      const href = soleLink(b)
-      const csvKey = href ? csvKeyOf(href, doc.key) : null
-      const csv = csvKey && inlineCsv.has(csvKey) ? csvByKey.get(csvKey) : undefined
-      if (csv && !pageIds.has(csv.key)) {
-        const d = await importDatabase(csv, docs.filter((x) => isRow(x) && x.parentKey === csv.key), page.id, rowIds, pending, true, step)
-        pageIds.set(csv.key, page.id)
-        blocks.push({ type: 'database', props: { databaseId: d.databaseId } })
-      } else if (href && pageKeyOf(href, doc.key)) {
-        // A link to another page of the export: a page link, filled in at the end.
-        const key = pageKeyOf(href, doc.key)!
-        blocks.push({ type: 'pageLink', props: { pageId: `import:${key}` } })
-        const entry = pageLinks.find((x) => x.pageId === page.id)
-        if (entry) entry.keys.push(key)
-        else pageLinks.push({ pageId: page.id, keys: [key] })
-      } else if (href && /^https?:\/\/([\w-]+\.)?notion\.(so|site|com)\//i.test(href)) {
-        // A linked view of a database stored elsewhere in Notion: say what's missing.
-        const name = plainText(b.content).trim() || 'A database'
-        blocks.push({
-          type: 'paragraph',
-          props: { textColor: 'gray' },
-          content: [{ type: 'text', text: `🔗 "${name}" was a view of a database kept elsewhere in Notion, so it wasn't in this export. Import that database, then type /linked here to show it.`, styles: {} }]
-        })
-      } else blocks.push(b)
-    }
-    await saveBlocks(page.id, blocks)
+    await saveBlocks(page.id, await placeBlocks(page.id, doc.key, raw))
   }
   await linkRelations(pending, rowIds, pageIds)
   // Page links: now that every page exists, point them at the right ones.
   for (const { pageId } of pageLinks) {
     const page = await api.getPage(pageId)
     if (!page?.content) continue
+    const idOf = (key: string): string | undefined => pageIds.get(key) ?? rowIds.get(key)
+    const fixText = (content: unknown): unknown => {
+      if (Array.isArray(content)) {
+        return (content as { type?: string; href?: string; content?: unknown }[]).flatMap((n) => {
+          if (n?.type === 'link' && typeof n.href === 'string' && n.href.startsWith(`${PAGE_LINK}import:`)) {
+            const id = idOf(n.href.slice(`${PAGE_LINK}import:`.length))
+            // Not imported after all: keep the words, drop the dead link.
+            return id ? [{ ...n, href: `${PAGE_LINK}${id}` }] : ((n.content as unknown[]) ?? [])
+          }
+          return n?.content ? [{ ...n, content: fixText(n.content) }] : [n]
+        })
+      }
+      if (content && typeof content === 'object' && Array.isArray((content as { rows?: unknown[] }).rows)) {
+        const t = content as { rows: { cells?: unknown[] }[] }
+        return {
+          ...t,
+          rows: t.rows.map((row) => ({
+            ...row,
+            cells: (row.cells ?? []).map((cell) =>
+              Array.isArray(cell) ? fixText(cell) : { ...(cell as object), content: fixText((cell as { content?: unknown })?.content) }
+            )
+          }))
+        }
+      }
+      return content
+    }
     const fix = (list: AnyBlock[]): AnyBlock[] =>
       list.flatMap((b): AnyBlock[] => {
         const target = b.type === 'pageLink' ? String(b.props?.pageId ?? '') : ''
         if (target.startsWith('import:')) {
-          const key = target.slice('import:'.length)
-          const id = pageIds.get(key) ?? rowIds.get(key)
+          const id = idOf(target.slice('import:'.length))
           return id ? [{ ...b, props: { ...b.props, pageId: id } }] : [] // not imported after all
         }
-        return [{ ...b, children: b.children ? fix(b.children) : b.children }]
+        return [{ ...b, content: fixText(b.content), children: b.children ? fix(b.children) : b.children }]
       })
     await api.savePageContent(pageId, JSON.stringify(fix(JSON.parse(page.content) as AnyBlock[])))
   }
