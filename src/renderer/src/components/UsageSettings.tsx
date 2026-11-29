@@ -26,7 +26,7 @@ export function UsageSettings({ onOpenDashboard, onError }: { onOpenDashboard: (
           disabled={recording === null}
           onChange={(e) => api.setStatsRecording(e.target.checked).then((s) => setRecording(s.stats.recording), (err) => onError(errorMessage(err)))}
         />
-        Record how I use Rodrigotion
+        Record how I use Rubicon
       </label>
       <p className="settings-note">Kept on this computer only: pages opened, time on them, edits, presentations, exports. Nothing is sent anywhere.</p>
       <div className="settings-row" style={{ marginTop: 8 }}>

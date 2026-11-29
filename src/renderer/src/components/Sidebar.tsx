@@ -5,6 +5,7 @@ import type { PageSummary } from '@shared/types'
 import { displayTitle, type ChildMap } from '../tree'
 import { Menu, type MenuItem } from './Menu'
 import { Globe, Table2 } from 'lucide-react'
+import { AppLogo } from '../AppLogo'
 import { ChevronRight, ChevronsLeft, Download, FileUp, FolderInput, FolderOpen, MoreHorizontal, PageIcon, Pencil, Plus, Search, Settings, SquarePen, Trash2, Pin, PinOff } from '../icons'
 
 const LI = { size: 16, strokeWidth: 1.6 }
@@ -26,7 +27,7 @@ export interface SidebarActions {
   openDataFolder: () => void
   backupNow: () => void
   hide: () => void
-  /** Opens Rodrigotion in a browser tab; null when already in one. */
+  /** Opens Rubicon in a browser tab; null when already in one. */
   openInBrowser: (() => void) | null
 }
 
@@ -231,8 +232,10 @@ export function Sidebar(props: Props): React.JSX.Element {
             workspaceMenu(r.left + 8, r.bottom + 4)
           }}
         >
-          <span className="workspace-logo">R</span>
-          <span className="workspace-name">Rodrigotion</span>
+          <span className="workspace-logo">
+            <AppLogo />
+          </span>
+          <span className="workspace-name">Rubicon</span>
           {props.dev && <span className="dev-badge">dev</span>}
         </button>
         <button className="sidebar-hide" title="Hide sidebar (Ctrl+\)" aria-label="Hide sidebar" onClick={actions.hide}>

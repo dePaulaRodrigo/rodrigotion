@@ -1,6 +1,8 @@
 # Builds the installers. GitHub Actions runs this for every release (see .github/workflows/release.yml).
 appId: com.depaularodrigo.rodrigotion
-productName: Rodrigotion
+# Shown everywhere as Rubicon (renamed from Rodrigotion in v0.7.0). appId and the
+# package name stay "rodrigotion" so the new version installs over the old one.
+productName: Rubicon
 copyright: Rodrigo de Paula
 directories:
   output: dist
@@ -24,7 +26,7 @@ linux:
   category: Office
   syncDesktopName: true
   maintainer: Rodrigo de Paula
-  synopsis: Personal, local-only Notion replacement
+  synopsis: Rubicon — personal, local-only Notion replacement
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
 
 deb:

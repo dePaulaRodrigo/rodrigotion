@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Rodrigotion's helper for Claude desktop.
+// Rubicon's helper for Claude desktop.
 //
 // Claude desktop starts this program and talks to it through its input and
 // output (one JSON message per line, the Model Context Protocol). The helper
-// passes each message to the Rodrigotion app, which does the actual work.
-// Claude desktop runs it with Rodrigotion's own executable in Node mode
+// passes each message to the Rubicon app, which does the actual work.
+// Claude desktop runs it with Rubicon's own executable in Node mode
 // (ELECTRON_RUN_AS_NODE=1), so nothing else needs installing.
 //
 // If the app is closed, the helper still answers "which tools are there?"
-// from claude-connector.json, and opens Rodrigotion when Claude uses a tool.
+// from claude-connector.json, and opens Rubicon when Claude uses a tool.
 // Plain Node, no dependencies; anything written to stdout must be protocol.
 
 'use strict'
@@ -58,12 +58,12 @@ function post(info, body, timeoutMs) {
           try {
             resolve(JSON.parse(text))
           } catch {
-            reject(new Error(`Bad answer from Rodrigotion (${res.statusCode}).`))
+            reject(new Error(`Bad answer from Rubicon (${res.statusCode}).`))
           }
         })
       }
     )
-    req.on('timeout', () => req.destroy(Object.assign(new Error('Rodrigotion took too long to answer.'), { code: 'TIMEOUT' })))
+    req.on('timeout', () => req.destroy(Object.assign(new Error('Rubicon took too long to answer.'), { code: 'TIMEOUT' })))
     req.on('error', reject)
     req.end(data)
   })
@@ -86,7 +86,7 @@ async function startApp() {
   if (starting) return starting
   starting = (async () => {
     const info = readInfo()
-    if (!info || !info.launch || !info.launch.command) throw new Error('Open Rodrigotion once, then try again.')
+    if (!info || !info.launch || !info.launch.command) throw new Error('Open Rubicon once, then try again.')
     const env = { ...process.env }
     delete env.ELECTRON_RUN_AS_NODE
     log('starting', info.launch.command)
@@ -99,7 +99,7 @@ async function startApp() {
       const live = await liveInfo()
       if (live) return live
     }
-    throw new Error('Rodrigotion did not start. Open it by hand and try again.')
+    throw new Error('Rubicon did not start. Open it by hand and try again.')
   })()
   try {
     return await starting
@@ -121,7 +121,7 @@ function localAnswer(msg) {
         result: {
           protocolVersion: typeof asked === 'string' ? asked : '2025-06-18',
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'rodrigotion', title: 'Rodrigotion', version: info.version || '0' },
+          serverInfo: { name: 'rodrigotion', title: 'Rubicon', version: info.version || '0' },
           instructions: info.instructions || ''
         }
       }
@@ -152,7 +152,7 @@ async function handle(msg) {
     if (local) return local
     if (msg.method !== 'tools/call') return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } }
     const saved = readInfo()
-    if (saved && saved.enabled === false) return toolError(msg.id, "The Claude connector is turned off in Rodrigotion's settings (Settings → Claude).")
+    if (saved && saved.enabled === false) return toolError(msg.id, "The Claude connector is turned off in Rubicon's settings (Settings → Claude).")
     try {
       info = await startApp()
     } catch (e) {
@@ -163,7 +163,7 @@ async function handle(msg) {
     return await post(info, msg, 120000)
   } catch (e) {
     if (local) return local
-    return toolError(msg.id, `Couldn't reach Rodrigotion: ${e.message}`)
+    return toolError(msg.id, `Couldn't reach Rubicon: ${e.message}`)
   }
 }
 

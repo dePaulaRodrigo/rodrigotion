@@ -165,7 +165,7 @@ const claudeConfig = join(dataDir, 'config', 'Claude', 'claude_desktop_config.js
 mkdirSync(join(dataDir, 'config', 'Claude'), { recursive: true })
 writeFileSync(claudeConfig, JSON.stringify({ mcpServers: { other: { command: 'x' } }, theme: 'dark' }))
 await win.getByRole('button', { name: 'Add to Claude desktop' }).click()
-await win.getByText('Rodrigotion is in Claude desktop').waitFor()
+await win.getByText('Rubicon is in Claude desktop').waitFor()
 const written = JSON.parse(readFileSync(claudeConfig, 'utf8'))
 if (!written.mcpServers.other || written.theme !== 'dark') fail('other Claude settings were lost')
 if (written.mcpServers.rodrigotion.args[0] !== bridgePath || written.mcpServers.rodrigotion.env.ELECTRON_RUN_AS_NODE !== '1') fail('bad Claude entry')
@@ -175,6 +175,10 @@ await win.keyboard.press('Escape')
 // ---- the app is closed: the helper still lists tools, and opens the app on use ----
 await app.close()
 await sleep(500)
+// The rename moved the Linux install folder: an entry pointing at the old
+// program is fixed the next time the app starts.
+const rightCommand = written.mcpServers.rodrigotion.command
+writeFileSync(claudeConfig, JSON.stringify({ ...written, mcpServers: { ...written.mcpServers, rodrigotion: { ...written.mcpServers.rodrigotion, command: '/opt/Rodrigotion/rodrigotion' } } }))
 if (JSON.parse(readFileSync(infoFile, 'utf8')).port !== null) fail('port not cleared on quit')
 const offline = (await rpc('tools/list', {})).result.tools
 if (offline.length !== tools.length) fail('tools not listed while closed')
@@ -191,6 +195,15 @@ try {
   process.kill(pid)
 } catch {
   /* already gone */
+}
+await sleep(500)
+{
+  const { app: again } = await launchApp()
+  await sleep(1500)
+  const repaired = JSON.parse(readFileSync(claudeConfig, 'utf8'))
+  await again.close()
+  if (repaired.mcpServers.rodrigotion.command !== rightCommand || !repaired.mcpServers.other) fail('old program path in Claude settings was not fixed')
+  console.log('old program path in Claude settings fixed on start')
 }
 console.log('claude connector smoke test passed; screenshots in', shots)
 process.exit(0)

@@ -1,12 +1,12 @@
 // Runs the Claude connector while the app is open.
 //
 // How Claude reaches it: Claude desktop starts a tiny helper program
-// (claude-bridge.cjs, run by Rodrigotion's own executable in Node mode) and
+// (claude-bridge.cjs, run by Rubicon's own executable in Node mode) and
 // talks to it through its input and output. The helper passes each message
 // to this server, which only listens on this computer (127.0.0.1) and only
 // answers requests carrying the secret written in claude-connector.json in the
 // data folder. When the app is closed, the helper still lists the tools (from
-// that file) and opens Rodrigotion when Claude actually uses one.
+// that file) and opens Rubicon when Claude actually uses one.
 
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
@@ -29,7 +29,7 @@ interface Options {
   version: string
   /** The bridge script shipped with the app. */
   bridgeSource: string
-  /** How to start Rodrigotion from outside (the installed program). */
+  /** How to start Rubicon from outside (the installed program). */
   launch: { command: string; args: string[] }
   /** Also told about Claude's changes (browser tabs). */
   onChanged?: (change: { pageIds: string[]; tree: boolean }) => void
@@ -80,12 +80,12 @@ export class Connector {
   /** Asks the window to do something (convert Markdown, save the open page). */
   private ask(kind: string, payload: unknown, timeoutMs: number): Promise<unknown> {
     const win = this.o.window()
-    if (!win || win.isDestroyed()) return Promise.reject(new Error("Rodrigotion's window is closed. Open the app and try again."))
+    if (!win || win.isDestroyed()) return Promise.reject(new Error("Rubicon's window is closed. Open the app and try again."))
     const id = this.nextId++
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error('Rodrigotion did not answer in time. Is the window busy?'))
+        reject(new Error('Rubicon did not answer in time. Is the window busy?'))
       }, timeoutMs)
       this.pending.set(id, { resolve, reject, timer })
       win.webContents.send('main-request', { id, kind, payload })
@@ -94,6 +94,7 @@ export class Connector {
 
   async start(): Promise<void> {
     this.installBridge()
+    this.repairClaudeEntry()
     if (!this.o.ws().settings.claude.enabled) {
       this.writeInfo()
       return
@@ -161,7 +162,7 @@ export class Connector {
   /** What the helper needs: where to find the app, and the tools to list while it's closed. */
   private writeInfo(): void {
     const info = {
-      note: 'Written by Rodrigotion for its Claude connector. Keep it private: the token lets programs on this computer use the connector.',
+      note: 'Written by Rubicon for its Claude connector. Keep it private: the token lets programs on this computer use the connector.',
       port: this.port,
       token: this.port ? this.token : null,
       pid: process.pid,
@@ -213,7 +214,28 @@ export class Connector {
     }
   }
 
-  /** Adds Rodrigotion to Claude desktop's list of local connectors. Other entries are kept. */
+  /**
+   * If Claude desktop already lists this app but with an old program path (the
+   * Linux install folder moved from /opt/Rodrigotion to /opt/Rubicon with the
+   * rename), points it at the current one. Nothing else in the file changes.
+   */
+  private repairClaudeEntry(): void {
+    const path = claudeConfigPath()
+    try {
+      if (!existsSync(path)) return
+      const config = JSON.parse(readFileSync(path, 'utf8')) as { mcpServers?: Record<string, { command?: string; args?: string[] }> }
+      const entry = config.mcpServers?.[SERVER_NAME]
+      if (!entry || !entry.args?.includes(this.bridgePath)) return
+      const want = this.configEntry()
+      if (entry.command === want.command) return
+      config.mcpServers![SERVER_NAME] = { ...entry, command: want.command }
+      writeFileSync(path, JSON.stringify(config, null, 2) + '\n')
+    } catch {
+      // A broken settings file is left alone; Settings → Claude can reinstall.
+    }
+  }
+
+  /** Adds Rubicon to Claude desktop's list of local connectors. Other entries are kept. */
   installInClaude(): ClaudeStatus {
     const path = claudeConfigPath()
     let config: Record<string, unknown> = {}

@@ -19,7 +19,8 @@ const DEV = !app.isPackaged
 const MAINTENANCE_EVERY = 6 * 60 * 60 * 1000
 
 /**
- * Where the data folder lives. ~/Rodrigotion for the installed app, a separate
+ * Where the data folder lives. ~/Rodrigotion for the installed app (the app's
+ * first name; kept so existing data stays where it is), a separate
  * ~/Rodrigotion-dev while developing so experiments never touch real data.
  * RODRIGOTION_DATA_DIR overrides both.
  */
@@ -240,7 +241,7 @@ async function startWeb(): Promise<void> {
 }
 
 /**
- * What a request changed, so the other places showing Rodrigotion (the window,
+ * What a request changed, so the other places showing Rubicon (the window,
  * other tabs) reload it. Same shape as the news of Claude's changes.
  */
 function changeOf(method: ApiMethod, args: unknown[], result: unknown): { pageIds: string[]; tree: boolean } | null {
@@ -312,7 +313,7 @@ function conn(): Connector {
   return connector
 }
 
-/** How to start Rodrigotion from outside (the Claude helper uses it when the app is closed). */
+/** How to start Rubicon from outside (the Claude helper uses it when the app is closed). */
 function launchCommand(): { command: string; args: string[] } {
   // An AppImage runs from a temporary folder; APPIMAGE is the file itself.
   // RODRIGOTION_LAUNCH_ARGS: extra arguments, for tests only.
@@ -340,7 +341,7 @@ function createWindow(): void {
     minWidth: 640,
     minHeight: 420,
     show: false,
-    title: 'Rodrigotion',
+    title: 'Rubicon',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
     autoHideMenuBar: true,
     webPreferences: {
@@ -430,7 +431,7 @@ if (!app.requestSingleInstanceLock()) {
       workspace = Workspace.open(dataDir())
     } catch (err) {
       dialog.showErrorBox(
-        'Rodrigotion could not open its data folder',
+        'Rubicon could not open its data folder',
         `${dataDir()}\n\n${err instanceof Error ? err.message : String(err)}`
       )
       app.quit()

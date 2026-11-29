@@ -1,4 +1,4 @@
-// Blocks Rodrigotion adds to BlockNote's built-in ones:
+// Blocks Rubicon adds to BlockNote's built-in ones:
 //  - callout:     icon + coloured box, as in Notion
 //  - embed:       YouTube / Vimeo player, or a link card for anything else
 //  - teacherNote: a box whose contents (including blocks nested inside it)
@@ -329,7 +329,7 @@ const TeacherNote = createReactBlockSpec(
 
 // Columns (2 to 4, drag the border between them to resize) come from BlockNote's
 // multi-column package. Its licence is GPL-3: fine for an app that isn't sold
-// or handed out; it would matter only if Rodrigotion were ever distributed.
+// or handed out; it would matter only if Rubicon were ever distributed.
 export const schema = withMultiColumn(
   BlockNoteSchema.create({
     blockSpecs: {

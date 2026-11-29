@@ -1,4 +1,4 @@
-// Settings → Usage: what the local usage log says about how Rodrigotion is
+// Settings → Usage: what the local usage log says about how Rubicon is
 // used. Nothing here leaves the computer.
 
 import { useEffect, useState } from 'react'

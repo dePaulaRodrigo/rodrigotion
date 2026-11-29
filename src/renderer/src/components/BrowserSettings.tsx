@@ -1,4 +1,4 @@
-// Settings → Browser: Rodrigotion in a browser tab on this computer, mainly to
+// Settings → Browser: Rubicon in a browser tab on this computer, mainly to
 // share just that tab (with its sound) in Google Meet.
 
 import { useEffect, useState } from 'react'
@@ -17,7 +17,7 @@ export function BrowserSettings({ onError }: { onError: (m: string) => void }): 
       <section className="settings-group">
         <h3>Browser</h3>
         <p className="settings-note">
-          You are using Rodrigotion in the browser. It works while the app is open on this computer. To turn browser access off,
+          You are using Rubicon in the browser. It works while the app is open on this computer. To turn browser access off,
           use Settings in the app window.
         </p>
       </section>
@@ -34,7 +34,7 @@ export function BrowserSettings({ onError }: { onError: (m: string) => void }): 
           checked={access.enabled}
           onChange={(e) => api.setBrowserAccess(e.target.checked).then(setAccess, (err) => onError(errorMessage(err)))}
         />
-        Use Rodrigotion in a browser tab on this computer
+        Use Rubicon in a browser tab on this computer
       </label>
       <p className="settings-note">
         For sharing a single tab in Google Meet (the tab's sound is shared too). Only this computer can open it, and only from

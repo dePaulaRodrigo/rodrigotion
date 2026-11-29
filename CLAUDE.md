@@ -1,6 +1,7 @@
 # Notes for Claude
 
-Rodrigotion is Rodrigo's personal, local-only Notion replacement. He doesn't
+Rubicon (named Rodrigotion until v0.7.0) is Rodrigo's personal, local-only
+Notion replacement. He doesn't
 program; he decides what he wants and tests it. Explain changes in plain
 language, one idea at a time, and don't ask him to run commands unless needed.
 
@@ -138,6 +139,15 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    stripped. pickImportFolder (dialog / RODRIGOTION_IMPORT_FOLDER; browser:
    webkitdirectory → importFiles keeps relative paths). importDocs onProgress
    → toast. Import button opens a menu (Files… / A folder…).
+   v0.7.0: renamed Rubicon. Only shown names changed (productName, titles,
+   messages, MCP serverInfo.title); kept: npm name/appId/MCP server name
+   "rodrigotion", window.rodrigotion, RODRIGOTION_* env, X-Rodrigotion, the
+   rodrigotion-file:// scheme and the data folder ~/Rodrigotion. The .deb now
+   installs to /opt/Rubicon, so ClaudeConnector.repairClaudeEntry fixes the
+   program path in Claude desktop's settings on start (smoke:claude checks).
+   Logo: build/icon.svg (stroke R clipped to cap height, 20px left of centre
+   for optical balance) → icon.png/.ico; renderer/AppLogo.tsx is the same R
+   in theme colours for the sidebar.
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built

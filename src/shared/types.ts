@@ -217,7 +217,7 @@ export interface Settings {
     /** Access for pages that (with all the pages above them) are set to 'inherit'. */
     defaultAccess: 'read' | 'write'
   }
-  /** Rodrigotion in a browser tab on this computer (to share one tab in Google Meet). */
+  /** Rubicon in a browser tab on this computer (to share one tab in Google Meet). */
   browser: { enabled: boolean }
   pdf: {
     pageSize: 'A4' | 'Letter'
@@ -248,7 +248,7 @@ export interface ClaudeStatus {
   config: { command: string; args: string[]; env: Record<string, string> }
   /** Where Claude desktop keeps its config on this computer. */
   claudeConfigPath: string
-  /** Rodrigotion is already listed in that file. */
+  /** Rubicon is already listed in that file. */
   installed: boolean
 }
 

@@ -100,7 +100,7 @@ export interface RodrigotionApi {
   claudeAccessOf(pageId: string): Promise<{ access: 'read' | 'write'; decidedBy: string | null }>
   claudeStatus(): Promise<ClaudeStatus>
   setClaudeSettings(patch: { enabled?: boolean; defaultAccess?: 'read' | 'write' }): Promise<ClaudeStatus>
-  /** Adds Rodrigotion to Claude desktop's settings file. */
+  /** Adds Rubicon to Claude desktop's settings file. */
   installInClaude(): Promise<ClaudeStatus>
   claudeActivity(limit?: number): Promise<ClaudeActivity[]>
   /** Makes everything bigger or smaller, or back to 100%. Returns the new zoom (1 = 100%). */

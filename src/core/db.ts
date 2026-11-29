@@ -118,7 +118,7 @@ function migrate(db: DatabaseSync): void {
   const current = row.user_version
   if (current > SCHEMA_VERSION) {
     throw new Error(
-      `This workspace was saved by a newer version of Rodrigotion (schema ${current}, this app knows ${SCHEMA_VERSION}). Update the app.`
+      `This workspace was saved by a newer version of Rubicon (schema ${current}, this app knows ${SCHEMA_VERSION}). Update the app.`
     )
   }
   for (let v = current; v < SCHEMA_VERSION; v++) {

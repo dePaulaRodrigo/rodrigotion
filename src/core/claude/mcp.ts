@@ -43,7 +43,7 @@ export class McpServer {
         return ok({
           protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'rodrigotion', title: 'Rodrigotion', version: this.version },
+          serverInfo: { name: 'rodrigotion', title: 'Rubicon', version: this.version },
           instructions: INSTRUCTIONS
         })
       }

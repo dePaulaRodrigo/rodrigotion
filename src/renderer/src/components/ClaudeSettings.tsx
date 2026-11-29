@@ -1,5 +1,5 @@
 // Settings → Claude: turn the connector on or off, choose what Claude may do
-// with pages that have no setting of their own, add Rodrigotion to Claude
+// with pages that have no setting of their own, add Rubicon to Claude
 // desktop, and see what Claude has done lately.
 
 import { useEffect, useState } from 'react'
@@ -54,7 +54,7 @@ export function ClaudeSettings({ onError }: { onError: (m: string) => void }): R
       <h3>Claude</h3>
       <label className="settings-check">
         <input type="checkbox" checked={status.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
-        Let Claude use Rodrigotion {status.enabled && <span className="settings-faint">{status.running ? '(on)' : '(starting…)'}</span>}
+        Let Claude use Rubicon {status.enabled && <span className="settings-faint">{status.running ? '(on)' : '(starting…)'}</span>}
       </label>
 
       <div className="settings-label">Pages without their own setting</div>
@@ -75,7 +75,7 @@ export function ClaudeSettings({ onError }: { onError: (m: string) => void }): R
 
       <div className="settings-label">Claude desktop</div>
       {status.installed ? (
-        <p className="settings-ok">✓ Rodrigotion is in Claude desktop's settings. Restart Claude desktop if it doesn't list it yet.</p>
+        <p className="settings-ok">✓ Rubicon is in Claude desktop's settings. Restart Claude desktop if it doesn't list it yet.</p>
       ) : (
         <div className="settings-row">
           <button

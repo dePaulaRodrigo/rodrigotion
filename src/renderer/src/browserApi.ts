@@ -1,4 +1,4 @@
-// When Rodrigotion runs in a browser tab (not the app window), there is no
+// When Rubicon runs in a browser tab (not the app window), there is no
 // window.rodrigotion from the preload script. This file makes one that sends
 // the same requests to the app's local web server (src/main/webServer.ts).
 //
@@ -30,7 +30,7 @@ async function call(method: string, args: unknown[]): Promise<unknown> {
       body: encodeWire(args).split(tabFiles).join(APP_FILES)
     })
   } catch {
-    throw new Error('Rodrigotion is closed. Open the app, then reload this tab.')
+    throw new Error('Rubicon is closed. Open the app, then reload this tab.')
   }
   if (res.status === 401) throw new Error('This tab lost its pass. In the app, choose "Open in browser" again.')
   if (!res.ok) throw new Error(await res.text())

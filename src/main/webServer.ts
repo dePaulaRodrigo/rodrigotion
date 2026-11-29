@@ -1,4 +1,4 @@
-// Rodrigotion in a browser tab (for sharing one tab in Google Meet).
+// Rubicon in a browser tab (for sharing one tab in Google Meet).
 //
 // A small web server on this computer only (127.0.0.1): it serves the same
 // interface the window shows, answers the same requests (the list in
@@ -132,7 +132,7 @@ export class WebServer {
     const url = new URL(req.url ?? '/', this.origin)
 
     if (url.pathname === '/open') {
-      if (!this.sameToken(url.searchParams.get('t'))) return send(res, 403, 'This address has expired. Open Rodrigotion and choose "Open in browser" again.')
+      if (!this.sameToken(url.searchParams.get('t'))) return send(res, 403, 'This address has expired. Open Rubicon and choose "Open in browser" again.')
       res.writeHead(302, {
         'Set-Cookie': `${COOKIE}=${this.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`,
         Location: '/',
@@ -142,7 +142,7 @@ export class WebServer {
     }
 
     if (!this.sameToken(cookieOf(req, COOKIE))) {
-      return send(res, 401, 'To open Rodrigotion here, use "Open in browser" in the app (the menu under the name Rodrigotion).', 'text/plain; charset=utf-8')
+      return send(res, 401, 'To open Rubicon here, use "Open in browser" in the app (the menu under the name Rubicon).', 'text/plain; charset=utf-8')
     }
 
     if (url.pathname === '/api/events' && req.method === 'GET') return this.events(req, res, url)

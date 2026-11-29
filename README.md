@@ -1,4 +1,7 @@
-# Rodrigotion
+# Rubicon
+
+(Called Rodrigotion until v0.7.0. The data folder and the internal names
+kept the old name, so nothing moved.)
 
 A personal, local-only replacement for Notion. It runs on one computer, keeps
 everything in one folder, and looks and feels like Notion without the parts
@@ -50,8 +53,8 @@ the Claude project.
 
 **v0.5.0**
 
-- **Open in browser** (menu under the name Rodrigotion, or Settings →
-  Browser): Rodrigotion in a Chrome tab on this computer, so you can share
+- **Open in browser** (menu under the name Rubicon, or Settings →
+  Browser): Rubicon in a Chrome tab on this computer, so you can share
   just that tab in Google Meet, sound included. Changes show in the app and
   the tab alike. Only this computer can open it. In the tab: importing uses
   the browser's file picker, PDFs come from the print dialog ("Save as PDF"),
@@ -124,7 +127,7 @@ the Claude project.
   and in Settings → Claude → "What Claude did lately", refusals included
 - Settings → Claude: turn it off, change the default, and "Add to Claude
   desktop" (one click, keeps your other Claude settings)
-- If Rodrigotion is closed when Claude needs it, it opens by itself
+- If Rubicon is closed when Claude needs it, it opens by itself
 
 **v0.3.1** (start of phase 4)
 
@@ -215,7 +218,7 @@ Next: phase 4, importing the whole Notion workspace.
 2. Settings (Ctrl+,) → Claude → **Add to Claude desktop**.
 3. Quit Claude desktop completely and open it again. "rodrigotion" appears in
    its list of connectors.
-4. In Rodrigotion, open the page Claude may work in (e.g. "Claude's Page") and
+4. In Rubicon, open the page Claude may work in (e.g. "Claude's Page") and
    choose ⋯ → **Claude can edit**. Everything else stays read-only.
 
 ## Installing
@@ -223,9 +226,9 @@ Next: phase 4, importing the whole Notion workspace.
 Installers are on the repository's **Releases** page.
 
 - **Ubuntu:** download the `.deb` and run
-  `sudo apt install ./Rodrigotion-<version>-linux-amd64.deb`.
-  Rodrigotion then appears in the app list.
-- **Windows:** download and run `Rodrigotion-<version>-windows-setup.exe`.
+  `sudo apt install ./Rubicon-<version>-linux-amd64.deb`.
+  Rubicon then appears in the app list.
+- **Windows:** download and run `Rubicon-<version>-windows-setup.exe`.
   Windows may warn that the app is unrecognised (it isn't signed); choose
   "More info" → "Run anyway".
 
@@ -247,7 +250,7 @@ Rodrigotion/
 ```
 
 To restore a backup, close the app and copy the backup folder's contents over
-the data folder. The workspace menu (click "Rodrigotion" at the top of the
+the data folder. The workspace menu (click "Rubicon" at the top of the
 sidebar) has "Back up now" and "Open data folder".
 
 ## Keyboard shortcuts

@@ -1,4 +1,4 @@
-// Rodrigotion in a browser tab: starts the built app, turns browser access on,
+// Rubicon in a browser tab: starts the built app, turns browser access on,
 // opens it in Chrome and checks that pages, images, importing, presentation
 // mode and changes in both directions work, and that a browser without the
 // pass gets nothing. Run with: npm run build && xvfb-run -a node scripts/smoke-browser.mjs

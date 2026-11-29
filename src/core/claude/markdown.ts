@@ -1,6 +1,6 @@
 // Turns a page's saved blocks (BlockNote JSON) into text Claude can read:
 // Markdown for reading, or an outline with block ids for precise edits.
-// Rodrigotion's own blocks get readable stand-ins:
+// Rubicon's own blocks get readable stand-ins:
 //   callout        <aside>💡 text</aside>  (same form as Notion's Markdown export)
 //   teacher note   <teacher>text</teacher>
 //   page link      [Page: Title](page:ID)

@@ -364,7 +364,7 @@ export function App(): React.JSX.Element {
   // when sharing a single tab in Google Meet.
   useEffect(() => {
     const t = page?.title.trim()
-    document.title = t ? `${t} — Rodrigotion` : 'Rodrigotion'
+    document.title = t ? `${t} — Rubicon` : 'Rubicon'
   }, [page?.title])
 
   // ---- keyboard shortcuts -------------------------------------------------

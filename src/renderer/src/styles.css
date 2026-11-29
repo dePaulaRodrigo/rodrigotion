@@ -1,4 +1,4 @@
-/* Rodrigotion — Notion-like look. Colours and sizes live in the variables below. */
+/* Rubicon — Notion-like look. Colours and sizes live in the variables below. */
 
 :root {
   --text: #37352f;
@@ -141,12 +141,11 @@ textarea {
 .workspace-logo {
   width: 22px;
   height: 22px;
-  border-radius: 4px;
-  background: var(--text);
-  color: var(--bg);
-  display: grid;
-  place-items: center;
-  font-size: 12px;
+  flex: none;
+  display: block;
+}
+.workspace-logo svg {
+  display: block;
 }
 .dev-badge {
   font-size: 10px;

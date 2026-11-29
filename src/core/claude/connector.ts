@@ -105,7 +105,7 @@ export const TOOLS: ToolDef[] = [
     name: 'get_usage_stats',
     title: 'Usage statistics',
     description:
-      "Rodrigo's own usage of Rodrigotion, from its local usage log: time on pages, days used, pages opened/edited/created, presentations, PDF exports, most-used pages and busiest hours.",
+      "Rodrigo's own usage of Rubicon, from its local usage log: time on pages, days used, pages opened/edited/created, presentations, PDF exports, most-used pages and busiest hours.",
     inputSchema: {
       type: 'object',
       properties: { period_days: { type: 'integer', minimum: 0, maximum: 3660, description: 'How many days back (default 30); 0 = everything recorded.' } }
@@ -211,7 +211,7 @@ export const TOOLS: ToolDef[] = [
   }
 ]
 
-export const INSTRUCTIONS = `Rodrigotion is Rodrigo's personal notes app (a Notion replacement on his computer). He is an English teacher: it holds his lessons, student pages and databases.
+export const INSTRUCTIONS = `Rubicon is Rodrigo's personal notes app (a Notion replacement on his computer). He is an English teacher: it holds his lessons, student pages and databases.
 Access rules are enforced by the app: each page is either read-only for Claude or editable, inherited from the page above. If a write is refused, tell Rodrigo which page and that he can allow it in that page's ⋯ menu → Claude access; don't look for a way around it.
 Every change Claude makes is saved in the page's history and can be undone from page ⋯ → Page history.
 Prefer edit_blocks for changes to existing formatted pages (lessons use colours, callouts, columns and teacher-only notes), and read with format "outline" first to get block ids. Use write_page for new or plain pages.`
@@ -228,7 +228,7 @@ export class ClaudeConnector {
   async call(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
     const pageId = typeof args.page_id === 'string' ? args.page_id : typeof args.row_id === 'string' ? args.row_id : null
     try {
-      if (!this.ws.settings.claude.enabled) throw new ToolError('The Claude connector is turned off in Rodrigotion\'s settings.')
+      if (!this.ws.settings.claude.enabled) throw new ToolError('The Claude connector is turned off in Rubicon\'s settings.')
       const r = await this.run(name, args ?? {})
       this.ws.logClaude(name, r.pageId ?? pageId, true, r.summary)
       return { text: truncate(r.text) }
