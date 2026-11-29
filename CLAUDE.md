@@ -224,3 +224,16 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    series bars in the accent blue (#2383e2 checked on both themes);
    UsageSettings.tsx (pause = settings.stats.recording, clear). Connector tool
    get_usage_stats. Tests: tests/stats.test.ts, scripts/smoke-pictures.mjs.
+
+## Future work (from the v0.7.4 review; also in the Rubicon project doc
+## "rubicon-future-work.md")
+
+- Split App.tsx, database/DatabaseView.tsx, renderer/importer.ts and
+  core/claude/connector.ts (700–800 lines each); behaviour unchanged.
+- Notion importer: add sample exports to the tests as new cases turn up.
+- Export: ZIP64 when writing (now refused over 3.8 GB of files; ~65k entries).
+- Windows: add a Windows run of the smoke tests to CI.
+- Search: SQLite FTS5 if workspaces reach tens of thousands of pages.
+- Linked views of databases kept elsewhere; his re-import from the Notion
+  "Work" page (direct import via the Notion API if exports stay incomplete);
+  confirm "Pinned" is what he meant.
