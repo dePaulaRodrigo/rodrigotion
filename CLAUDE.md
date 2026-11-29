@@ -226,7 +226,9 @@ language, one idea at a time, and don't ask him to run commands unless needed.
    `place`); a doc whose parent is a row finds it via rowIds. PAGE_LINK
    "#page/<id>": App overrides window.open (BlockNote's link "open" button) to
    open the page. Checked on a slice of his real export (Ana Paula Borgo: five
-   inline tables). Test: smoke-notion part 3.
+   inline tables). Test: smoke-notion part 3. Release workflow: a release job
+   makes the GitHub release first, then each build uploads its installer
+   straight to it (artifact storage filled up at 9.3 GB and blocked releases).
    Still to do: linked views of databases kept elsewhere (the "2026" class log
    in the Markdown export was one).
 5. Claude connector (MCP) and stats dashboard. Connector done (v0.4.0), built
